@@ -1,0 +1,92 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/prefix-dev/recipe-format/main/schema.json
+
+context:
+  version: "3.0.0.dev0"
+
+package:
+  name: mepgl
+  version: ${{ version }}
+
+source:
+  path: ..
+  use_gitignore: true
+
+build:
+  number: 0
+  script: |
+    python -m pip install . --no-deps --no-build-isolation
+
+    cmake ${CMAKE_ARGS} \
+      -S solver \
+      -B "${SRC_DIR}/../mepgl-native-build" \
+      -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
+      -DCMAKE_CUDA_ARCHITECTURES=89 \
+      -DMEPGL_DOUBLE_PRECISION=OFF \
+      -DMEPGL_MULTICOMPONENT=ON \
+      -DMEPGL_THIN_FILM=OFF
+    cmake --build "${SRC_DIR}/../mepgl-native-build" --parallel
+    cmake --install "${SRC_DIR}/../mepgl-native-build"
+
+requirements:
+  build:
+    - ${{ compiler('cxx') }}
+    - ${{ stdlib('c') }}
+    - cmake >=3.24
+    - cuda-nvcc 12.8.*
+    - ninja
+  host:
+    - python 3.12.*
+    - pip
+    - setuptools >=77
+    - wheel
+    - boost-cpp >=1.85,<2
+    - cuda-version 12.8.*
+    - cuda-cudart-dev 12.8.*
+    - libcusparse-dev 12.5.*
+    - zlib
+  run:
+    - python >=3.12,<3.13
+    - boost-cpp >=1.85,<2
+    - cuda-version 12.8.*
+    - libcusparse >=12.5,<13
+    - zlib
+    - h5py
+    - matplotlib
+    - numba
+    - numpy
+    - scipy
+    - tqdm
+    - typer >=0.16,<1
+
+tests:
+  - package_contents:
+      bin:
+        - mepgl
+        - mepgl-solver
+      site_packages:
+        - mepgl
+  - python:
+      imports:
+        - mepgl
+      pip_check: true
+  - script:
+      - mepgl --version
+      - mepgl --help
+      - mepgl-solver --version
+      - >-
+        python -c "import json, subprocess; info = json.loads(subprocess.check_output(['mepgl-solver', '--build-info'], text=True)); assert info == {'version': '3.0.0.dev0', 'precision': 'single', 'components': 'multi', 'thin_film': False, 'cuda_architectures': '89'}, info"
+    requirements:
+      run:
+        - pip
+
+about:
+  homepage: https://github.com/maiani/mepgl
+  repository: https://github.com/maiani/mepgl
+  license: MIT
+  license_file: LICENSE
+  summary: Minimum-energy paths in Ginzburg-Landau models
+  description: |
+    MEPGL computes minimum-energy paths in Ginzburg-Landau models using a
+    Python command-line frontend and an NVIDIA CUDA solver.

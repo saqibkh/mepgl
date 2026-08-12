@@ -2,11 +2,80 @@
 Initializing code for mepgl.
 """
 
+import importlib.metadata
+import json
 import os
+from pathlib import Path
 import shutil
 import subprocess
 
 import numpy as np
+
+
+class SolverCompatibilityError(RuntimeError):
+    """Raised when the selected native solver does not match the frontend."""
+
+
+def _installed_version():
+    try:
+        return importlib.metadata.version("mepgl")
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def get_solver_build_info(solver):
+    """Return build metadata reported by a MEPGL solver executable."""
+    try:
+        result = subprocess.run(
+            [str(solver), "--build-info"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise SolverCompatibilityError(
+            f"Could not query build information from {Path(solver)}"
+        ) from exc
+
+    try:
+        info = json.loads(result.stdout)
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise SolverCompatibilityError(
+            f"Solver {Path(solver)} returned invalid build information"
+        ) from exc
+    if not isinstance(info, dict):
+        raise SolverCompatibilityError(
+            f"Solver {Path(solver)} returned invalid build information"
+        )
+    return info
+
+
+def validate_solver_build(
+    info,
+    *,
+    multicomponent,
+    thin_film,
+    double_precision,
+    expected_version=None,
+):
+    """Reject a solver whose compiled variant differs from a simulation."""
+    expected = {
+        "precision": "double" if double_precision else "single",
+        "components": "multi" if multicomponent else "single",
+        "thin_film": bool(thin_film),
+    }
+    if expected_version is not None:
+        expected["version"] = expected_version
+
+    mismatches = [
+        f"{name}={info.get(name)!r} (expected {value!r})"
+        for name, value in expected.items()
+        if info.get(name) != value
+    ]
+    if mismatches:
+        raise SolverCompatibilityError(
+            "Incompatible mepgl-solver build: " + ", ".join(mismatches)
+        )
 
 def launch_simulation(
     simulation_name,
@@ -27,6 +96,15 @@ def launch_simulation(
     """
     Launch the mepgl solver.
     """
+
+    solver_info = get_solver_build_info(solver)
+    validate_solver_build(
+        solver_info,
+        multicomponent=multicomponent,
+        thin_film=thin_film,
+        double_precision=double_precision,
+        expected_version=_installed_version(),
+    )
 
     common_args = [
         str(solver),

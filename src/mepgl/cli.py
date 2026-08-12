@@ -14,7 +14,7 @@ from typing import Annotated
 
 import typer
 
-from .launcher import generate_init, launch_simulation
+from .launcher import SolverCompatibilityError, generate_init, launch_simulation
 
 
 app = typer.Typer(
@@ -160,14 +160,17 @@ def _run_workflow(
         print("done.\n")
 
     print("[*] Running simulation.")
-    launch_simulation(
-        config.simulation_name, config.F, config.iterations, config.modes,
-        N=config.N, dx=config.dx,
-        relaxation_steps=config.default_relaxation_step_number,
-        device_number=config.dev_number, multicomponent=config.multicomponent,
-        thin_film=config.thin_film, double_precision=config.double_precision,
-        solver=str(solver), workdir=str(workdir),
-    )
+    try:
+        launch_simulation(
+            config.simulation_name, config.F, config.iterations, config.modes,
+            N=config.N, dx=config.dx,
+            relaxation_steps=config.default_relaxation_step_number,
+            device_number=config.dev_number, multicomponent=config.multicomponent,
+            thin_film=config.thin_film, double_precision=config.double_precision,
+            solver=str(solver), workdir=str(workdir),
+        )
+    except SolverCompatibilityError as exc:
+        raise SystemExit(str(exc)) from exc
 
     if not no_post:
         print("[*] Post processing.")

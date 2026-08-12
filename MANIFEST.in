@@ -2,6 +2,8 @@ include CHANGELOG.md
 include AGENTS.md
 include solver/CMakeLists.txt
 include solver/build.sh
+include solver/build_config.hpp.in
+include recipe/recipe.yaml
 recursive-include solver *.cpp *.cu *.cuh *.h
 prune solver/build
 recursive-include examples *.py

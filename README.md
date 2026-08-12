@@ -62,6 +62,22 @@ the compiled equations, so they must match `config.py`. Grid size, grid spacing,
 relaxation steps, and CUDA device selection are runtime parameters and do not
 require recompilation.
 
+Inspect the compiled solver contract without initializing CUDA:
+
+```
+solver/mepgl-solver --version
+solver/mepgl-solver --build-info
+```
+
+The latter reports JSON containing the version, precision, component mode,
+thin-film mode, and compiled CUDA architectures. The Python launcher checks
+these values before starting a simulation. CMake packages install the solver
+into the selected executable directory, for example:
+
+```
+pixi run cmake --install solver/build/cmake/release --prefix /target/prefix
+```
+
 ### Write a configuration
 
 A configuration file provides the physical parameters and builds the initial
@@ -81,6 +97,16 @@ does not compile on each run. An alternate solver can be supplied explicitly:
 
 ```
 mepgl run examples/default.py --solver /path/to/mepgl-solver
+```
+
+The single-component example is a reduced-size reproduction of the straight-
+edge entry path in Fig. 1 of Benfenati et al. (2020): `kappa = 2`,
+`H = 0.6 H_c`, a Meissner initial state, and a centered one-vortex final state.
+Build the matching solver variant before running it:
+
+```
+pixi run -e default bash solver/build.sh --single-component --cuda-architectures 89
+pixi run mepgl run examples/single_component.py --solver solver/mepgl-solver
 ```
 
 Simulation output is written under `./simulations` by default. Use `--workdir`
@@ -130,8 +156,25 @@ pixi run gpu-check
 `check` compiles the Python sources and CUDA solver. `gpu-check` additionally
 runs, post-processes, and validates a deterministic 17×17, three-frame
 simulation. The latter requires access to an NVIDIA GPU. Distribution artifacts
-can be built with `pixi run package`; `pixi run release-check` runs the CPU-side
-checks and builds those artifacts together.
+are built with:
+
+```
+pixi run python-package
+pixi run conda-package
+```
+
+`python-package` writes the Python-only wheel and source archive under
+`build/packages`. `conda-package` writes the complete `linux-64` package,
+including the `sm_89` CUDA solver, under `build/conda`. It builds locally and
+does not upload anything. A local artifact can be installed with:
+
+```
+pixi global install --path build/conda/mepgl-3.0.0.dev0-*.conda
+```
+
+`pixi run release-check` runs the source checks and rebuilds both distribution
+formats. GPU qualification remains a separate `pixi run gpu-check` gate so it
+can be run on the supported hardware after installing the release candidate.
 
 ## References
 This code has been used for the following papers:

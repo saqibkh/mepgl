@@ -78,5 +78,6 @@ run = {cmd = "mepgl run examples/default.py --solver solver/mepgl-solver", descr
 gpu-smoke = {cmd = "mepgl run tests/gpu_smoke_config.py --workdir build/gpu-smoke --solver solver/mepgl-solver", depends-on = ["build", "python-check"], description = "Run and post-process the small deterministic GPU simulation"}
 gpu-check = {cmd = "python tests/validate_gpu_smoke.py build/gpu-smoke/simulations/mepgl_smoke/output_data", depends-on = ["gpu-smoke"], description = "Run and validate the GPU smoke simulation"}
 check = {depends-on = ["build", "python-check", "test"], description = "Test Python and build the CUDA solver"}
-package = {cmd = "python -m build --no-isolation --outdir build/packages", description = "Build the Python wheel and source distribution"}
-release-check = {depends-on = ["check", "package"], description = "Run CPU-side checks and build distribution artifacts"}
+python-package = {cmd = "python -m build --no-isolation --outdir build/packages", description = "Build the Python wheel and source distribution"}
+conda-package = {cmd = "pixi publish --clean --force --path recipe/recipe.yaml --target-dir build/conda --build-dir $PIXI_PROJECT_ROOT/build/pixi-build", description = "Build the complete linux-64 Conda package locally"}
+release-check = {depends-on = ["check", "python-package", "conda-package"], description = "Run checks and build Python and Conda distribution artifacts"}

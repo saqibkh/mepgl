@@ -9,6 +9,7 @@
 #include <iostream>
 #include <fstream>
 #include <cstdio>
+#include <cstdlib>
 #include <cmath>
 
 #include <unistd.h>
@@ -19,6 +20,7 @@
 #include <cusparse_v2.h>
 
 #include "cuda_errors.cuh"
+#include "build_config.hpp"
 
 #include "real.cuh"
 #include "parallel_sum.cuh"
@@ -34,6 +36,36 @@
 namespace po = boost::program_options;
 
 static cusparseHandle_t handle;
+
+void printVersion(){
+    std::cout << "mepgl-solver " << MEPGL_VERSION << '\n';
+}
+
+void printBuildInfo(){
+#ifdef MEPGL_DOUBLE_PRECISION
+    constexpr const char *precision = "double";
+#else
+    constexpr const char *precision = "single";
+#endif
+#ifdef MULTICOMPONENT
+    constexpr const char *components = "multi";
+#else
+    constexpr const char *components = "single";
+#endif
+#ifdef NO_SELF_FIELD
+    constexpr bool thin_film = true;
+#else
+    constexpr bool thin_film = false;
+#endif
+
+    std::cout
+        << "{\"version\":\"" << MEPGL_VERSION
+        << "\",\"precision\":\"" << precision
+        << "\",\"components\":\"" << components
+        << "\",\"thin_film\":" << (thin_film ? "true" : "false")
+        << ",\"cuda_architectures\":\"" << MEPGL_CUDA_ARCHITECTURES
+        << "\"}\n";
+}
 
 __host__
 void loop( bool &stop_flag,
@@ -400,6 +432,8 @@ void parseArgs(int argc, const char *argv[], std::string &simname, char &mode,
         po::options_description desc{"Options"};
         desc.add_options()
         ("help,h", "Help screen")
+        ("version", "Print the solver version")
+        ("build-info", "Print machine-readable solver build information")
         ("simname", po::value<std::string>(&simname)->required(), "Simulation name")
         ("mode", po::value<char>(&mode)->required(), "Mode selected (M, S, L, C)")
         ("Fin",  po::value<int>(&F)->required(), "Number of frames of the input guess")
@@ -418,6 +452,14 @@ void parseArgs(int argc, const char *argv[], std::string &simname, char &mode,
 
         po::variables_map vm;
         po::store(parse_command_line(argc, argv, desc), vm);
+        if (vm.count("version")){
+            printVersion();
+            exit(0);
+        }
+        if (vm.count("build-info")){
+            printBuildInfo();
+            exit(0);
+        }
         if (vm.count("help")){
             std::cout << desc << '\n';
             exit(0);
