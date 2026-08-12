@@ -19,13 +19,22 @@ This development line is intended for MEPGL 3.0.
 
 ### Changed
 
+- Build both `mepgl-solver-f32` (single precision) and `mepgl-solver-f64`
+  (double precision) executables from every solver build, and make the
+  Python launcher pick the one matching a configuration's `double_precision`
+  setting automatically instead of requiring a single precision-specific
+  build. `mepgl-solver-f64` remains an experimental, unqualified variant.
+- Build the solver as a multi-architecture CUDA fat binary by default (real
+  code for `sm_75`, `sm_80`, `sm_86`, `sm_89`, and `sm_90`, with PTX fallback
+  from `sm_75`) instead of one executable per named GPU architecture; a
+  single architecture can still be requested with `--cuda-architectures` for
+  faster development builds.
 - Separate solver compilation from simulation execution.
 - Pass grid size, grid spacing, relaxation steps, and CUDA device selection to
   the prebuilt solver at runtime.
 - Configure precision, component count, thin-film equations, and CUDA
   architectures explicitly through CMake.
-- Install the native executable as `mepgl-solver` and make the Python launcher
-  reject incompatible solver variants.
+- Make the Python launcher reject incompatible solver variants.
 - Install the native solver through CMake using the platform executable
   directory and validate its version and compiled physics variant before a run.
 - Generate NumPy input files with the precision selected by the simulation.

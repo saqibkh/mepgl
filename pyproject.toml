@@ -72,10 +72,10 @@ mepgl = {path = ".", editable = true}
 [tool.pixi.tasks]
 python-check = {cmd = "python -m compileall -q src examples tests tools", description = "Compile-check Python sources, tests, and tools"}
 test = {cmd = "pytest -q", description = "Run Python tests"}
-build = {cmd = "./build.sh --cuda-architectures 89", cwd = "solver", description = "Build the release CUDA solver for this GPU"}
-build-debug = {cmd = "./build.sh --debug --cuda-architectures 89", cwd = "solver", description = "Build the debug CUDA solver for this GPU"}
-run = {cmd = "mepgl run examples/default.py --solver solver/mepgl-solver", description = "Run the default simulation with the already-built solver"}
-gpu-smoke = {cmd = "mepgl run tests/gpu_smoke_config.py --workdir build/gpu-smoke --solver solver/mepgl-solver", depends-on = ["build", "python-check"], description = "Run and post-process the small deterministic GPU simulation"}
+build = {cmd = "./build.sh --cuda-architectures 89", cwd = "solver", description = "Build the release single- and double-precision CUDA solvers for this GPU"}
+build-debug = {cmd = "./build.sh --debug --cuda-architectures 89", cwd = "solver", description = "Build the debug single- and double-precision CUDA solvers for this GPU"}
+run = {cmd = "mepgl run examples/default.py --solver solver/mepgl-solver-f32", description = "Run the default simulation with the already-built solver"}
+gpu-smoke = {cmd = "mepgl run tests/gpu_smoke_config.py --workdir build/gpu-smoke --solver solver/mepgl-solver-f32", depends-on = ["build", "python-check"], description = "Run and post-process the small deterministic GPU simulation"}
 gpu-check = {cmd = "python tests/validate_gpu_smoke.py build/gpu-smoke/simulations/mepgl_smoke/output_data", depends-on = ["gpu-smoke"], description = "Run and validate the GPU smoke simulation"}
 check = {depends-on = ["build", "python-check", "test"], description = "Test Python and build the CUDA solver"}
 python-package = {cmd = "python -m build --no-isolation --outdir build/packages", description = "Build the Python wheel and source distribution"}

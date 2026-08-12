@@ -58,18 +58,23 @@ def _load_config(path: Path):
     return config
 
 
-def _resolve_solver(requested: str | None) -> Path:
+def _solver_variant_name(double_precision: bool) -> str:
+    return "mepgl-solver-f64" if double_precision else "mepgl-solver-f32"
+
+
+def _resolve_solver(requested: str | None, *, double_precision: bool = False) -> Path:
+    variant = _solver_variant_name(double_precision)
     candidates = []
     if requested:
         candidates.append(requested)
     elif os.environ.get("MEPGL_SOLVER"):
         candidates.append(os.environ["MEPGL_SOLVER"])
     else:
-        installed = shutil.which("mepgl-solver")
+        installed = shutil.which(variant)
         if installed:
             candidates.append(installed)
         candidates.append(
-            str(Path(__file__).resolve().parents[2] / "solver" / "mepgl-solver")
+            str(Path(__file__).resolve().parents[2] / "solver" / variant)
         )
 
     for candidate in candidates:
@@ -87,8 +92,8 @@ def _resolve_solver(requested: str | None) -> Path:
     else:
         source = "PATH"
     raise SystemExit(
-        f"MEPGL solver not found via {source}. Install the complete package, add "
-        "mepgl-solver to PATH, or pass --solver PATH."
+        f"MEPGL {variant} solver not found via {source}. Install the complete "
+        "package, add mepgl-solver-f32/mepgl-solver-f64 to PATH, or pass --solver PATH."
     )
 
 
@@ -126,7 +131,10 @@ def _run_workflow(
     workdir = workdir_path.expanduser().resolve()
     workdir.mkdir(parents=True, exist_ok=True)
     config = _load_config(config_path)
-    solver = _resolve_solver(str(requested_solver) if requested_solver else None)
+    solver = _resolve_solver(
+        str(requested_solver) if requested_solver else None,
+        double_precision=config.double_precision,
+    )
 
     simulation_dir = workdir / "simulations" / str(config.simulation_name)
     print(f"Simulation name: {config.simulation_name}")
@@ -213,7 +221,8 @@ def run_command(
     ] = False,
     no_post: Annotated[bool, typer.Option("--no-post")] = False,
     solver: Annotated[
-        Path | None, typer.Option(help="Path to a compatible mepgl-solver")
+        Path | None,
+        typer.Option(help="Path to a compatible mepgl-solver-f32/mepgl-solver-f64"),
     ] = None,
 ) -> None:
     """Run a simulation configuration."""

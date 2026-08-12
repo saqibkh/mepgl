@@ -22,8 +22,7 @@ build:
       -G Ninja \
       -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
-      -DCMAKE_CUDA_ARCHITECTURES=89 \
-      -DMEPGL_DOUBLE_PRECISION=OFF \
+      -DCMAKE_CUDA_ARCHITECTURES="75;80-real;86-real;89-real;90-real" \
       -DMEPGL_MULTICOMPONENT=ON \
       -DMEPGL_THIN_FILM=OFF
     cmake --build "${SRC_DIR}/../mepgl-native-build" --parallel
@@ -64,7 +63,8 @@ tests:
   - package_contents:
       bin:
         - mepgl
-        - mepgl-solver
+        - mepgl-solver-f32
+        - mepgl-solver-f64
       site_packages:
         - mepgl
   - python:
@@ -74,9 +74,12 @@ tests:
   - script:
       - mepgl --version
       - mepgl --help
-      - mepgl-solver --version
+      - mepgl-solver-f32 --version
+      - mepgl-solver-f64 --version
       - >-
-        python -c "import json, subprocess; info = json.loads(subprocess.check_output(['mepgl-solver', '--build-info'], text=True)); assert info == {'version': '3.0.0.dev0', 'precision': 'single', 'components': 'multi', 'thin_film': False, 'cuda_architectures': '89'}, info"
+        python -c "import json, subprocess; info = json.loads(subprocess.check_output(['mepgl-solver-f32', '--build-info'], text=True)); assert info == {'version': '3.0.0.dev0', 'precision': 'single', 'components': 'multi', 'thin_film': False, 'cuda_architectures': '75;80-real;86-real;89-real;90-real'}, info"
+      - >-
+        python -c "import json, subprocess; info = json.loads(subprocess.check_output(['mepgl-solver-f64', '--build-info'], text=True)); assert info == {'version': '3.0.0.dev0', 'precision': 'double', 'components': 'multi', 'thin_film': False, 'cuda_architectures': '75;80-real;86-real;89-real;90-real'}, info"
     requirements:
       run:
         - pip

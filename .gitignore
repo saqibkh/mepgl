@@ -19,4 +19,5 @@ simulations/
 output/
 
 # Files
-solver/mepgl-solver
+solver/mepgl-solver-f32
+solver/mepgl-solver-f64

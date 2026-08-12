@@ -35,8 +35,11 @@ the first v3 package is recorded in [AGENTS.md](AGENTS.md).
 
 ### Build the solver
 
-Build the CUDA solver once before running simulations. The default Pixi task
-targets compute capability 8.9, matching the development RTX 4060:
+Build the CUDA solver once before running simulations. Every build produces
+two executables, `mepgl-solver-f32` (single precision) and `mepgl-solver-f64`
+(double precision); the Python launcher picks the one matching a
+configuration's `double_precision` setting automatically. The default Pixi
+task targets compute capability 8.9, matching the development RTX 4060:
 
 ```
 pixi run build
@@ -49,30 +52,33 @@ compute capability, for example:
 pixi run -e default bash solver/build.sh --cuda-architectures 75
 ```
 
-The build produces `solver/mepgl-solver`. The build script also provides the
-following variants:
+Without `--cuda-architectures`, the build script produces a multi-architecture
+fat binary instead: real code for compute capabilities 7.5, 8.0, 8.6, 8.9, and
+9.0, plus PTX fallback compiled from 7.5 for newer architectures. This is what
+the Conda package ships. The build script also provides the following
+variants:
 
-* `solver/build.sh --double-precision` for double precision.
 * `solver/build.sh --single-component` for a single condensate.
 * `solver/build.sh --thin-film` to omit magnetic self-field terms.
 * `solver/build.sh --debug` for a CUDA debug build.
 
-Options can be combined. Precision, component count, and thin-film support alter
-the compiled equations, so they must match `config.py`. Grid size, grid spacing,
-relaxation steps, and CUDA device selection are runtime parameters and do not
-require recompilation.
+Options can be combined. Component count and thin-film support alter the
+compiled equations, so they must match `config.py`. Grid size, grid spacing,
+relaxation steps, CUDA device selection, and precision are runtime parameters
+and do not require recompilation of a matching pair of executables — only the
+right one of the pair needs to be invoked.
 
-Inspect the compiled solver contract without initializing CUDA:
+Inspect a compiled solver's contract without initializing CUDA:
 
 ```
-solver/mepgl-solver --version
-solver/mepgl-solver --build-info
+solver/mepgl-solver-f32 --version
+solver/mepgl-solver-f32 --build-info
 ```
 
 The latter reports JSON containing the version, precision, component mode,
 thin-film mode, and compiled CUDA architectures. The Python launcher checks
-these values before starting a simulation. CMake packages install the solver
-into the selected executable directory, for example:
+these values before starting a simulation. CMake packages install both
+solvers into the selected executable directory, for example:
 
 ```
 pixi run cmake --install solver/build/cmake/release --prefix /target/prefix
@@ -92,11 +98,13 @@ Run the default configuration with the installed command:
 mepgl run examples/default.py
 ```
 
-The command uses the `mepgl-solver` executable from the active environment and
-does not compile on each run. An alternate solver can be supplied explicitly:
+The command selects the `mepgl-solver-f32` or `mepgl-solver-f64` executable
+from the active environment based on the configuration's `double_precision`
+setting, and does not compile on each run. An alternate solver can be supplied
+explicitly:
 
 ```
-mepgl run examples/default.py --solver /path/to/mepgl-solver
+mepgl run examples/default.py --solver /path/to/mepgl-solver-f32
 ```
 
 The single-component example is a reduced-size reproduction of the straight-
@@ -106,7 +114,7 @@ Build the matching solver variant before running it:
 
 ```
 pixi run -e default bash solver/build.sh --single-component --cuda-architectures 89
-pixi run mepgl run examples/single_component.py --solver solver/mepgl-solver
+pixi run mepgl run examples/single_component.py --solver solver/mepgl-solver-f32
 ```
 
 Simulation output is written under `./simulations` by default. Use `--workdir`
@@ -165,8 +173,10 @@ pixi run conda-package
 
 `python-package` writes the Python-only wheel and source archive under
 `build/packages`. `conda-package` writes the complete `linux-64` package,
-including the `sm_89` CUDA solver, under `build/conda`. It builds locally and
-does not upload anything. A local artifact can be installed with:
+including the single- and double-precision CUDA solver executables built as
+multi-architecture binaries covering compute capabilities 7.5 through 9.0,
+under `build/conda`. It builds locally and does not upload anything. A local
+artifact can be installed with:
 
 ```
 pixi global install --path build/conda/mepgl-3.0.0.dev0-*.conda

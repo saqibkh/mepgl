@@ -8,7 +8,6 @@ if(POLICY CMP0167)
   cmake_policy(SET CMP0167 NEW)
 endif()
 
-option(MEPGL_DOUBLE_PRECISION "Build the double-precision solver" OFF)
 option(MEPGL_MULTICOMPONENT "Build with the second condensate enabled" ON)
 option(MEPGL_THIN_FILM "Build without magnetic self-field terms" OFF)
 
@@ -39,40 +38,47 @@ set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 find_package(ZLIB REQUIRED)
 find_package(Boost REQUIRED COMPONENTS program_options)
 
-add_executable(
-    mepgl_solver
-    mepgl.cu
-    nlcg.cu
-    interpolation.cu
-    parallel_sum.cu
-    io.cu
-    cnpy.cpp
+set(MEPGL_SOLVER_SOURCES
+  mepgl.cu
+  nlcg.cu
+  interpolation.cu
+  parallel_sum.cu
+  io.cu
+  cnpy.cpp
 )
 
-set_target_properties(mepgl_solver PROPERTIES OUTPUT_NAME mepgl-solver)
-target_include_directories(
-  mepgl_solver
-  PRIVATE
-    ${ZLIB_INCLUDE_DIRS}
-    "${CMAKE_CURRENT_BINARY_DIR}/generated"
-)
-target_link_libraries(mepgl_solver PRIVATE stdc++fs ZLIB::ZLIB Boost::program_options cusparse)
-target_compile_options(mepgl_solver PRIVATE
-  $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CONFIG:Debug>>:-G>
-  $<$<COMPILE_LANGUAGE:CXX>:-Wall>
-)
+# Precision is not a build-time choice: every configuration produces both a
+# single- (mepgl-solver-f32) and a double-precision (mepgl-solver-f64)
+# executable, so the launcher can select the one matching a simulation.
+function(mepgl_add_solver_variant variant_suffix)
+  set(target_name "mepgl_solver_${variant_suffix}")
 
-if(MEPGL_DOUBLE_PRECISION)
-  target_compile_definitions(mepgl_solver PRIVATE MEPGL_DOUBLE_PRECISION DOUBLE_PRECISION)
-endif()
-if(MEPGL_MULTICOMPONENT)
-  target_compile_definitions(mepgl_solver PRIVATE MULTICOMPONENT)
-endif()
-if(MEPGL_THIN_FILM)
-  target_compile_definitions(mepgl_solver PRIVATE NO_SELF_FIELD)
-endif()
+  add_executable(${target_name} ${MEPGL_SOLVER_SOURCES})
+  set_target_properties(${target_name} PROPERTIES OUTPUT_NAME "mepgl-solver-${variant_suffix}")
+  target_include_directories(
+    ${target_name}
+    PRIVATE
+      ${ZLIB_INCLUDE_DIRS}
+      "${CMAKE_CURRENT_BINARY_DIR}/generated"
+  )
+  target_link_libraries(${target_name} PRIVATE stdc++fs ZLIB::ZLIB Boost::program_options cusparse)
+  target_compile_options(${target_name} PRIVATE
+    $<$<AND:$<COMPILE_LANGUAGE:CUDA>,$<CONFIG:Debug>>:-G>
+    $<$<COMPILE_LANGUAGE:CXX>:-Wall>
+  )
+  target_compile_definitions(${target_name} PRIVATE ${ARGN})
+  if(MEPGL_MULTICOMPONENT)
+    target_compile_definitions(${target_name} PRIVATE MULTICOMPONENT)
+  endif()
+  if(MEPGL_THIN_FILM)
+    target_compile_definitions(${target_name} PRIVATE NO_SELF_FIELD)
+  endif()
 
-install(
-  TARGETS mepgl_solver
-  RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
-)
+  install(
+    TARGETS ${target_name}
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+  )
+endfunction()
+
+mepgl_add_solver_variant(f32)
+mepgl_add_solver_variant(f64 MEPGL_DOUBLE_PRECISION DOUBLE_PRECISION)
