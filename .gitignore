@@ -9,13 +9,16 @@ __pycache__/
 *.csv
 *.json
 *.so
+*.egg-info/
 
 # Folders
 .vscode/
+.pixi/
 build/
 mepgl/simulations/
 mepgl/output/
 
 # Files
 mepgl/mepgl
+mepgl/mepgl-solver
 mepgl/src/config.cuh

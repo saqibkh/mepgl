@@ -1,3 +1,5 @@
+from importlib.resources import files
+
 import numpy as np
 from matplotlib import animation, cm, colorbar, colors, gridspec
 from matplotlib import pyplot as plt
@@ -5,7 +7,7 @@ from mpl_toolkits.axes_grid1 import make_axes_locatable
 from mpl_toolkits.mplot3d import Axes3D
 from scipy.ndimage import uniform_filter
 
-plt.style.use("mepgl.mplstyle")
+plt.style.use(str(files("mepgl_lib").joinpath("mepgl.mplstyle")))
 
 ############################### STATIC PLOTS SINGLE COMPONENT ###############################
 
@@ -17,8 +19,8 @@ def mfep_with_bl(x, y, s_ph, fenergy, psi_abs, b, j_x, j_y, bl, x_ax, x0):
     levels_j = np.linspace(0, np.nanmax(j), 64)
 
     nx, ny = x.shape
-    dn = int(nx * 4 / 100)
-    delta = int((nx - 2 * dn) / 5)
+    dn = max(1, int(nx * 4 / 100))
+    delta = max(1, int((nx - 2 * dn) / 5))
 
     X = x[dn:-dn:delta, dn:-dn:delta]
     Y = y[dn:-dn:delta, dn:-dn:delta]
@@ -153,7 +155,7 @@ def mfep_psi_B(x, y, fenergy, psi_abs, b, j_x, j_y):
     cbar.set_label(r"$|\psi|$")
 
     nx, ny = x.shape
-    delta = int(nx / 25)
+    delta = max(1, int(nx / 25))
 
     X = x[::delta, ::delta]
     Y = y[::delta, ::delta]
@@ -250,7 +252,7 @@ def plot_single(x, y, fenergy, psi_abs, b, j_x, j_y):
     )
 
     nx, ny = x.shape
-    delta = int(nx / 32)
+    delta = max(1, int(nx / 32))
 
     X = x[::delta, ::delta]
     Y = y[::delta, ::delta]
@@ -289,7 +291,7 @@ def current_with_abs(x, y, j_x, j_y, psi_abs, borders=None):
 
     nx, ny = x.shape
 
-    delta = int(nx / 32)
+    delta = max(1, int(nx / 32))
 
     X = x[::delta, ::delta]
     Y = y[::delta, ::delta]
@@ -328,7 +330,7 @@ def mgl_plot(
 ):
 
     nx, ny = x.shape
-    delta = int(nx / 16)
+    delta = max(1, int(nx / 16))
     X = x[::delta, ::delta]
     Y = y[::delta, ::delta]
 
@@ -478,7 +480,7 @@ def gl_plot(
 ):
 
     nx, ny = x.shape
-    delta = int(nx / 16)
+    delta = max(1, int(nx / 16))
     X = x[::delta, ::delta]
     Y = y[::delta, ::delta]
 
@@ -695,7 +697,7 @@ def current_plot(x, y, j_x, j_y, scale=None, borders=None):
 
     nx, ny = x.shape
 
-    delta = int(nx / 50)
+    delta = max(1, int(nx / 50))
 
     X = x[::delta, ::delta]
     Y = y[::delta, ::delta]
@@ -737,7 +739,7 @@ def pseudospin_plot(x, y, psi_abs_1, psi_abs_2, theta_12):
 
     nx, ny = x.shape
 
-    delta = int(nx // 50)
+    delta = max(1, int(nx // 50))
 
     X = uniform_filter(x, delta)[::delta, ::delta]
     Y = uniform_filter(y, delta)[::delta, ::delta]
@@ -781,7 +783,7 @@ def pseudospin_plot_3D(x, y, psi_abs_1, psi_abs_2, theta_12):
 
     nx, ny = x.shape
 
-    delta = int(nx / 16)
+    delta = max(1, int(nx / 16))
 
     X = x[nx // 2 :: delta, ny // 4 : -ny // 4 : delta]
     Y = y[nx // 2 :: delta, ny // 4 : -ny // 4 : delta]
@@ -807,7 +809,7 @@ def current_animation(F, x, y, j_x, j_y, scale, borders=None):
 
     nx, ny = x.shape
 
-    delta = int(nx / 50)
+    delta = max(1, int(nx / 50))
 
     X = x[::delta, ::delta]
     Y = y[::delta, ::delta]
@@ -929,4 +931,3 @@ def complex_field_animation(F, x, y, psi_abs, psi_theta, borders=None):
     fig.tight_layout()
 
     return anim
-

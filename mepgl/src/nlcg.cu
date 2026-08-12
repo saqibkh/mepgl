@@ -11,8 +11,23 @@
 
 #include "real.cuh"
 #include "parallel_sum.cuh"
- 
-#include "config.cuh"
+
+int mepgl_runtime_N = 0;
+real mepgl_runtime_dx = 0;
+
+__device__ __constant__ int mepgl_device_N;
+__device__ __constant__ real mepgl_device_dx;
+
+#define MEPGL_DEVICE_RUNTIME_CONFIG
+#include "runtime_config.cuh"
+
+void configureRuntime(int N_value, real dx_value)
+{
+    mepgl_runtime_N = N_value;
+    mepgl_runtime_dx = dx_value;
+    checkCudaErrors(cudaMemcpyToSymbol(mepgl_device_N, &N_value, sizeof(N_value)));
+    checkCudaErrors(cudaMemcpyToSymbol(mepgl_device_dx, &dx_value, sizeof(dx_value)));
+}
 
 // Define the formula for beta:
 // 0 -> Stepest descent without conjugate gradient
@@ -1466,11 +1481,11 @@ void nlcgSteps(
                 real *dev_a_2, real *dev_b_2, real *dev_m_xx_2, real *dev_m_yy_2,
                 real *dev_h, real *dev_q_1, real *dev_q_2, real *dev_eta, real *dev_gamma, real *dev_delta,
                 real2 *dev_a, real2 *dev_psi_1, real2 *dev_psi_2, 
-                real2 *dev_a_g, real2 *dev_psi_1_g, real2 *dev_psi_2_g, 
-                real2 *dev_a_g_old, real2 *dev_psi_1_g_old, real2 *dev_psi_2_g_old, 
+                real2 *&dev_a_g, real2 *&dev_psi_1_g, real2 *&dev_psi_2_g,
+                real2 *&dev_a_g_old, real2 *&dev_psi_1_g_old, real2 *&dev_psi_2_g_old,
                 real2 *dev_a_d, real2 *dev_psi_1_d, real2 *dev_psi_2_d,
                 real* dev_g_norm2_density, real* dev_g_delta_g_density,
-                real *g_norm2, real *g_norm2_old, real *g_delta_g, real *alpha,
+                real *&g_norm2, real *&g_norm2_old, real *g_delta_g, real *alpha,
                 real *dev_fenergy_density, real4 *dev_poly_coeff_density, real *fenergy, real4 *poly_coeff,
                 bool nlcg = true, bool maxwell_solver = false
                 ){

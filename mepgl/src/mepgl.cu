@@ -26,7 +26,7 @@
 #include "interpolation.cuh"
 #include "io.cuh"
 
-#include "config.cuh"
+#include "runtime_config.cuh"
 
 // Choice of the metric. Option: s or s_jb
 #define S s_jb
@@ -142,7 +142,7 @@ void loop( bool &stop_flag,
     for(int n = 0; n < F; n++){
         g_norm2[n] = INFINITY;
         g_norm2_old[n] = INFINITY;
-        fenergy_old[n] = INFINITY;
+        fenergy_old[n] = fenergy[n];
     }
 
         for(int counter = 0; counter < iterations; counter ++){
@@ -391,29 +391,43 @@ void loop( bool &stop_flag,
 }
 
 
-void parseArgs(int argc, const char *argv[], std::string &simname, char &mode, int &F, int &F_out, int &iterations){
+void parseArgs(int argc, const char *argv[], std::string &simname, char &mode,
+               int &F, int &F_out, int &iterations, int &N_value,
+               real &dx_value, int &relaxation_steps, int &device_number,
+               bool &requested_multicomponent, bool &requested_thin_film,
+               bool &requested_double_precision){
     try{
         po::options_description desc{"Options"};
         desc.add_options()
         ("help,h", "Help screen")
-        ("simname", po::value<std::string>(&simname), "Simulation name")
-        ("mode", po::value<char>(&mode), "Mode selected (M, S, L, C)")
-        ("Fin",  po::value<int>(&F), "Number of frames of the input guess")
-        ("Fout", po::value<int>(&F_out), "Number of frames of the output")
-        ("iterations", po::value<int>(&iterations), "Number of iterations");
+        ("simname", po::value<std::string>(&simname)->required(), "Simulation name")
+        ("mode", po::value<char>(&mode)->required(), "Mode selected (M, S, L, C)")
+        ("Fin",  po::value<int>(&F)->required(), "Number of frames of the input guess")
+        ("Fout", po::value<int>(&F_out)->required(), "Number of frames of the output")
+        ("iterations", po::value<int>(&iterations)->required(), "Number of iterations")
+        ("N", po::value<int>(&N_value)->required(), "Number of grid points per side")
+        ("dx", po::value<real>(&dx_value)->required(), "Grid spacing")
+        ("relaxation-steps", po::value<int>(&relaxation_steps)->default_value(25),
+            "Initial relaxation steps")
+        ("device", po::value<int>(&device_number)->default_value(0), "CUDA device number")
+        ("multicomponent", po::bool_switch(&requested_multicomponent),
+            "Request a multicomponent solver")
+        ("thin-film", po::bool_switch(&requested_thin_film), "Request a thin-film solver")
+        ("double-precision", po::bool_switch(&requested_double_precision),
+            "Request a double-precision solver");
 
         po::variables_map vm;
         po::store(parse_command_line(argc, argv, desc), vm);
-        po::notify(vm);
-
         if (vm.count("help")){
             std::cout << desc << '\n';
             exit(0);
         }
+        po::notify(vm);
 
     }
     catch (const po::error &ex){
         std::cerr << ex.what() << '\n';
+        exit(2);
     }
 }
 
@@ -424,23 +438,67 @@ int main(int argc, const char *argv[]){
     int F;
     int F_out;
     int iterations;
+    int N_value;
+    real dx_value;
+    int relaxation_steps;
+    int device_number;
+    bool requested_multicomponent = false;
+    bool requested_thin_film = false;
+    bool requested_double_precision = false;
 
     //Parse line arguments
-    parseArgs(argc, argv, simulation_name, mode, F, F_out, iterations);
+    parseArgs(argc, argv, simulation_name, mode, F, F_out, iterations,
+              N_value, dx_value, relaxation_steps, device_number,
+              requested_multicomponent, requested_thin_film,
+              requested_double_precision);
+
+#ifdef MULTICOMPONENT
+    constexpr bool compiled_multicomponent = true;
+#else
+    constexpr bool compiled_multicomponent = false;
+#endif
+#ifdef NO_SELF_FIELD
+    constexpr bool compiled_thin_film = true;
+#else
+    constexpr bool compiled_thin_film = false;
+#endif
+#ifdef MEPGL_DOUBLE_PRECISION
+    constexpr bool compiled_double_precision = true;
+#else
+    constexpr bool compiled_double_precision = false;
+#endif
+
+    if (N_value < 2 || N_value > 1024 || dx_value <= 0 || relaxation_steps < 1) {
+        std::cerr << "N must be between 2 and 1024, dx must be positive, "
+                  << "and relaxation steps must be positive.\n";
+        return 2;
+    }
+    if (requested_multicomponent != compiled_multicomponent ||
+        requested_thin_film != compiled_thin_film ||
+        requested_double_precision != compiled_double_precision) {
+        std::cerr << "The requested precision or physics mode does not match this solver build. "
+                  << "Rebuild MEPGL with the corresponding CMake options.\n";
+        return 2;
+    }
     
     // Disabling buffering to printf istantaneouly
     setbuf(stdout, NULL);
 
     // Set the device
     int deviceCount = 0;
-    cudaError_t error_id = cudaGetDeviceCount(&deviceCount);
+    checkCudaErrors(cudaGetDeviceCount(&deviceCount));
 
     printf("Detected %d CUDA Capable device(s)\n", deviceCount);
-    cudaSetDevice(devNumber);
+    if (device_number < 0 || device_number >= deviceCount) {
+        std::cerr << "CUDA device " << device_number << " is not available.\n";
+        return 2;
+    }
+    checkCudaErrors(cudaSetDevice(device_number));
+    configureRuntime(N_value, dx_value);
     cudaDeviceProp deviceProp;
-    cudaGetDeviceProperties(&deviceProp, devNumber);
+    checkCudaErrors(cudaGetDeviceProperties(&deviceProp, device_number));
 
-    printf("\nUsing device %d: \"%s\"\n", devNumber, deviceProp.name);
+    printf("\nUsing device %d: \"%s\"\n", device_number, deviceProp.name);
 
     printf("\nSimulation name: %s\n", &simulation_name[0]);
 
@@ -620,7 +678,6 @@ int main(int argc, const char *argv[]){
     /************************************************** LOOP *****************************************************/
 
     bool stop_flag = false;
-    int relaxation_steps = default_relaxation_step_number;
     char buffer[8];
 
     printf("┌──────┬────────────────┐ \n");
@@ -635,7 +692,7 @@ int main(int argc, const char *argv[]){
     fcntl(0, F_SETFL, fcntl(0, F_GETFL) | O_NONBLOCK);
     
     auto check_exit = [&]() -> void{
-        cudaSetDevice(devNumber);
+        cudaSetDevice(device_number);
 
         while(true){
             usleep(200);
@@ -673,7 +730,7 @@ int main(int argc, const char *argv[]){
     std::thread input_thread(check_exit);
 
     // Set the device for the child thread
-    cudaSetDevice(devNumber);
+    cudaSetDevice(device_number);
 
     loop(stop_flag,
         iterations, relaxation_steps, F, 
@@ -690,7 +747,7 @@ int main(int argc, const char *argv[]){
 
     if(input_thread.joinable()){
         input_thread.join();
-        cudaSetDevice(devNumber);
+        cudaSetDevice(device_number);
     }
 
     

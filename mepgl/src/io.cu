@@ -2,7 +2,6 @@
 #include <experimental/filesystem>
 
 #include "real.cuh"
-#include "config.cuh"
 #include "cnpy.h"
 
 namespace fs = std::experimental::filesystem;

@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to MEPGL are documented in this file.
+
+## [Unreleased]
+
+This development line is intended for MEPGL 3.0.
+
+### Changed
+
+- Separate solver compilation from simulation execution.
+- Pass grid size, grid spacing, relaxation steps, and CUDA device selection to
+  the prebuilt solver at runtime.
+- Configure precision, component count, thin-film equations, and CUDA
+  architectures explicitly through CMake.
+- Install the native executable as `mepgl-solver` and make the Python launcher
+  reject incompatible solver variants.
+- Generate NumPy input files with the precision selected by the simulation.
+- Replace `environment.yml` with a locked Pixi environment and build, run,
+  check, and GPU-validation tasks.
+- Validate a deterministic small CUDA simulation on the target GPU.
+- Use a portable 512-thread solver launch size so register-heavy kernels run on
+  current CUDA architectures.
+
+## [2.0] - 2026-08-12
+
+This release records the established CUDA implementation at commit
+`79ec8b7f06b21556b2a55b315f1cc97ccc8370cb`.
+
+### Added
+
+- Configurable single- and multicomponent Ginzburg-Landau simulations.
+- Thin-film mode, configurable domains, initial-state builders, and vortex
+  initialization.
+- Linear and cubic string redistribution, nonlinear conjugate-gradient
+  relaxation, real-time plotting, and post-processing utilities.
+- Citation metadata and examples for scientific use.
+
+### Changed
+
+- Avoid recompilation when generated solver headers are unchanged.
+- Improve launcher, plotting, builder, and parameter-helper workflows.
+
+[Unreleased]: https://github.com/maiani/mepgl/compare/v2.0...HEAD
+[2.0]: https://github.com/maiani/mepgl/releases/tag/v2.0

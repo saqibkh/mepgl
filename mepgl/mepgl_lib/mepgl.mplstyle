@@ -1,0 +1,42 @@
+figure.figsize      : 3.375, 2
+figure.dpi          : 1000
+
+mathtext.fontset    : stix
+font.family         : STIXGeneral
+font.size           : 8
+axes.titlesize      : 8
+axes.labelsize      : 8
+legend.fontsize     : 7
+xtick.labelsize     : 8
+ytick.labelsize     : 8
+
+xtick.direction     : in
+ytick.direction     : in
+axes.linewidth      : 0.4
+axes.grid           : False
+lines.linewidth     : 0.5
+lines.linestyle     : -
+lines.marker        : .
+lines.markersize    : 5
+legend.frameon      : False
+legend.fancybox     : False
+legend.edgecolor    : black
+legend.framealpha   : 1.0
+legend.handlelength : 1.0
+legend.columnspacing : 0.5
+legend.handletextpad : 0.3
+
+xtick.major.size:    2.5
+xtick.minor.size:    1
+xtick.major.width:   0.6
+xtick.minor.width:   0.6
+xtick.minor.visible: False
+
+ytick.major.size:    2.5
+ytick.minor.size:    1
+ytick.major.width:   0.6
+ytick.minor.width:   0.6
+ytick.minor.visible: False
+
+savefig.bbox : tight
+savefig.pad_inches : 0.05

@@ -18,35 +18,81 @@ The code can also simulate thin films, where demagnetizing fields are ignored.
 
 ## Getting Started
 
-### Prerequisites:
-To run this software, you need
+### Prerequisites
 
-* CUDA Toolkit
-* ZLib
-* Boost libraries
-* Python scientific libraries (NumPy, SciPy, matplotlib)
+MEPGL currently supports Linux systems with an NVIDIA GPU and compatible
+driver. Install [Pixi](https://pixi.sh), then create the locked development and
+runtime environment with:
 
-A conda yml file is provided to get these libraries, except for the CUDA toolkit.
-To use it, run 
-``` 
-conda env create -f environment.yml
-conda activate mepgl
+```
+pixi install
 ```
 
-You need to activate the `mepgl` environment in each session, before running the code.
+Pixi provides Python, the CUDA 12.8 compiler and runtime libraries, CMake,
+Boost, Zlib, and the scientific Python dependencies. The NVIDIA driver remains
+a host-system dependency.
 
-### Setting precision
-To set the numeric precision, you need to edit `./src/real.cuh` and `./mepgl_lib/launcher_utils.py`
+### Build the solver
 
-### Writing down a config file
-The first step to run the program is to edit the configuration file `./config.py`. 
-This file provides the parameters of the system and the information to build the initial guess for the path.
-Some example configuration files are included in the `examples` folder.
+Build the CUDA solver once before running simulations. The default Pixi task
+targets compute capability 8.9, matching the development RTX 4060:
+
+```
+pixi run build
+```
+
+For another GPU, invoke the build script inside the environment and supply its
+compute capability, for example:
+
+```
+pixi run -e default bash mepgl/compile.sh --cuda-architectures 75
+```
+
+The build produces `mepgl/mepgl-solver`. CMake also provides the following
+build variants from the `mepgl` directory:
+
+* `./compile.sh --double-precision` for double precision.
+* `./compile.sh --single-component` for a single condensate.
+* `./compile.sh --thin-film` to omit magnetic self-field terms.
+* `./compile.sh --debug` for a CUDA debug build.
+
+Options can be combined. Precision, component count, and thin-film support alter
+the compiled equations, so they must match `config.py`. Grid size, grid spacing,
+relaxation steps, and CUDA device selection are runtime parameters and do not
+require recompilation.
+
+### Write a configuration
+
+A configuration file provides the physical parameters and builds the initial
+path. `mepgl/config.py` remains the default, and examples are included in the
+`examples` directory.
 
 ### Run the program
 
-Once the config file is set up, just run the simulation with `./run.py`. 
-If you need to run it in debug mode: `./run.py --debug` or `./run.py --d`
+Run the default configuration with:
+
+```
+pixi run run
+```
+
+The `run` task uses the already-built solver and does not rebuild it. Pass
+another configuration after `--`:
+
+```
+pixi run run -- ../examples/single_component.py
+```
+
+That example requires a matching build, for example:
+
+```
+pixi run -e default bash mepgl/compile.sh --single-component --cuda-architectures 89
+pixi run run -- ../examples/single_component.py
+```
+
+The launcher uses `./mepgl-solver` by default. An installed or alternate solver
+can be selected with `--solver /path/to/mepgl-solver` or the `MEPGL_SOLVER`
+environment variable.
+
 If you want to skip the generation of the initial guess: `./run.py --no-init` or `./run.py -ni` 
 If you want to reload the output of the simulation and continue the optimization: `./run.py --reload-continue` or `./run.py -rc` 
 
@@ -63,6 +109,19 @@ If you want to continue a simulation run `./reload.py` to load the output of the
 then run the simulation with `./run.py --noinit` to prevent overwriting the input files.
 
 You can check the mep in real-time while the simulation is running using `./rtanim.py`. 
+
+### Checks
+
+```
+pixi run check
+pixi run gpu-check
+```
+
+`check` compiles the Python sources and CUDA solver. `gpu-check` additionally
+runs, post-processes, and validates a deterministic 17×17, three-frame
+simulation. The latter requires access to an NVIDIA GPU. Distribution artifacts
+can be built with `pixi run package`; `pixi run release-check` runs the CPU-side
+checks and builds those artifacts together.
 
 ## References
 This code has been used for the following papers:
@@ -107,7 +166,7 @@ volume = {105},
 
 ## Authors
 
-* **Andrea Maiani** <andrea.maiani@nbi.ku.dk> - [maiani](https://github.com/maiani)
+* **Andrea Maiani** <research@andreamaiani.com> - [maiani](https://github.com/maiani)
 
 ## License
 

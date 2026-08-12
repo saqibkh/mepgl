@@ -29,7 +29,6 @@
 
 #include "real.cuh"
 #include "interpolation.cuh"
-#include "config.cuh"
 
 __device__ inline real sqr(real x) { return x*x; }
 __device__ inline real cub(real x) { return x*x*x; }
