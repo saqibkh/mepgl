@@ -35,7 +35,7 @@ fi
 
 build_dir="$script_dir/build/cmake/${build_type,,}"
 cmake_args=(
-    -S "$script_dir/src"
+    -S "$script_dir"
     -B "$build_dir"
     -G Ninja
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON

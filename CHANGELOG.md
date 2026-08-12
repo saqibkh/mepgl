@@ -6,6 +6,14 @@ All notable changes to MEPGL are documented in this file.
 
 This development line is intended for MEPGL 3.0.
 
+### Added
+
+- Provide an installed Typer-based `mepgl` command with `run` and `post`
+  subcommands that operate outside the source repository.
+- Define the initial packaged platform, CUDA, GPU, and solver-variant support
+  contract in `AGENTS.md`.
+- Add CLI tests and an end-to-end deterministic GPU package qualification test.
+
 ### Changed
 
 - Separate solver compilation from simulation execution.
@@ -18,9 +26,21 @@ This development line is intended for MEPGL 3.0.
 - Generate NumPy input files with the precision selected by the simulation.
 - Replace `environment.yml` with a locked Pixi environment and build, run,
   check, and GPU-validation tasks.
-- Validate a deterministic small CUDA simulation on the target GPU.
+- Rename the public Python import from `mepgl_lib` to `mepgl` and adopt a clear
+  repository layout: `src/mepgl` for Python, `solver` for CUDA/C++, `examples`
+  for configurations, `tests` for qualification, and `tools` for repository
+  utilities.
+- Move the standalone compact plotter and Ginzburg-Landau parameter calculator
+  from the legacy `extra` directory into `tools`.
+- Include native solver sources, examples, tests, tools, and release documents
+  in the source distribution while keeping the wheel Python-only.
 - Use a portable 512-thread solver launch size so register-heavy kernels run on
   current CUDA architectures.
+
+### Removed
+
+- Remove broken hard-coded batch and result-collection scripts, unused
+  neighbor-map helpers, and an unreachable duplicate plotting implementation.
 
 ## [2.0] - 2026-08-12
 

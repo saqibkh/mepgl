@@ -1,0 +1,9 @@
+include CHANGELOG.md
+include AGENTS.md
+include solver/CMakeLists.txt
+include solver/build.sh
+recursive-include solver *.cpp *.cu *.cuh *.h
+prune solver/build
+recursive-include examples *.py
+recursive-include tests *.py
+recursive-include tools *.py

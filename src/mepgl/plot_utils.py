@@ -7,7 +7,7 @@ from mpl_toolkits.axes_grid1 import make_axes_locatable
 from mpl_toolkits.mplot3d import Axes3D
 from scipy.ndimage import uniform_filter
 
-plt.style.use(str(files("mepgl_lib").joinpath("mepgl.mplstyle")))
+plt.style.use(str(files("mepgl").joinpath("mepgl.mplstyle")))
 
 ############################### STATIC PLOTS SINGLE COMPONENT ###############################
 
@@ -443,36 +443,6 @@ def mgl_plot(
     gs.tight_layout(fig)#, rect=[0, 0, 1, 1], h_pad=0.005, w_pad=0.005)
 
     return fig
-
-
-def complex_plot(x, y, psi_abs, psi_theta):
-
-    N = psi_abs.shape[0]
-    M = psi_abs.shape[1]
-    hsb = np.zeros((N, M, 3))
-
-    hsb[:, :, 0] = (psi_theta.T / 3.14 + 1) / 2.0
-    hsb[:, :, 1] = (1.03 ** 6 - psi_abs.T ** 6) ** (1.0 / 6.0)
-    hsb[:, :, 2] = psi_abs.T
-
-    rgb = colors.hsv_to_rgb(hsb.clip(0, 1))
-
-    rgba = np.ones((N, M, 4))
-    rgba[:, :, 0:3] = rgb
-    nan_mask = np.nan_to_num(psi_abs.T * 0 + 1)
-    rgba[:, :, 3] = nan_mask
-
-    fig, ax = plt.subplots(dpi=300)
-    ax.imshow(
-        rgba,
-        origin="lower",
-        interpolation="nearest",
-        extent=[x.min(), x.max(), y.min(), y.max()],
-    )
-
-    fig.tight_layout()
-
-    return fig, ax
 
 
 def gl_plot(

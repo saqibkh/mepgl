@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """
-Post processing code for mepgl.
+Post-processing implementation used by the MEPGL command-line interface.
 """
 
 import argparse
@@ -12,8 +12,8 @@ import numpy as np
 from matplotlib import pyplot as plt
 from tqdm import tqdm
 
-from mepgl_lib.gl_utils import compute_winding
-from mepgl_lib.plot_utils import gl_plot, mgl_plot, pseudospin_plot
+from .gl_utils import compute_winding
+from .plot_utils import gl_plot, mgl_plot, pseudospin_plot
 
 ############ SETTINGS #############################
 
@@ -27,7 +27,6 @@ pseudospin_plt = True
 # Parse input
 parser = argparse.ArgumentParser(description='Post processing.')
 parser.add_argument('-s', '--simulation', help="simulation to process")
-parser.add_argument('-a', '--animations', help="create animations", action='store_true')
 args = parser.parse_args()
 
 

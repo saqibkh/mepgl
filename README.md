@@ -30,7 +30,8 @@ pixi install
 
 Pixi provides Python, the CUDA 12.8 compiler and runtime libraries, CMake,
 Boost, Zlib, and the scientific Python dependencies. The NVIDIA driver remains
-a host-system dependency.
+a host-system dependency. The deliberately narrow platform and solver scope for
+the first v3 package is recorded in [AGENTS.md](AGENTS.md).
 
 ### Build the solver
 
@@ -45,16 +46,16 @@ For another GPU, invoke the build script inside the environment and supply its
 compute capability, for example:
 
 ```
-pixi run -e default bash mepgl/compile.sh --cuda-architectures 75
+pixi run -e default bash solver/build.sh --cuda-architectures 75
 ```
 
-The build produces `mepgl/mepgl-solver`. CMake also provides the following
-build variants from the `mepgl` directory:
+The build produces `solver/mepgl-solver`. The build script also provides the
+following variants:
 
-* `./compile.sh --double-precision` for double precision.
-* `./compile.sh --single-component` for a single condensate.
-* `./compile.sh --thin-film` to omit magnetic self-field terms.
-* `./compile.sh --debug` for a CUDA debug build.
+* `solver/build.sh --double-precision` for double precision.
+* `solver/build.sh --single-component` for a single condensate.
+* `solver/build.sh --thin-film` to omit magnetic self-field terms.
+* `solver/build.sh --debug` for a CUDA debug build.
 
 Options can be combined. Precision, component count, and thin-film support alter
 the compiled equations, so they must match `config.py`. Grid size, grid spacing,
@@ -64,37 +65,38 @@ require recompilation.
 ### Write a configuration
 
 A configuration file provides the physical parameters and builds the initial
-path. `mepgl/config.py` remains the default, and examples are included in the
-`examples` directory.
+path. The default configuration is `examples/default.py`, with additional
+configurations in the `examples` directory.
 
 ### Run the program
 
-Run the default configuration with:
+Run the default configuration with the installed command:
 
 ```
-pixi run run
+mepgl run examples/default.py
 ```
 
-The `run` task uses the already-built solver and does not rebuild it. Pass
-another configuration after `--`:
+The command uses the `mepgl-solver` executable from the active environment and
+does not compile on each run. An alternate solver can be supplied explicitly:
 
 ```
-pixi run run -- ../examples/single_component.py
+mepgl run examples/default.py --solver /path/to/mepgl-solver
 ```
 
-That example requires a matching build, for example:
+Simulation output is written under `./simulations` by default. Use `--workdir`
+to select another working directory, and process an existing simulation with:
 
 ```
-pixi run -e default bash mepgl/compile.sh --single-component --cuda-architectures 89
-pixi run run -- ../examples/single_component.py
+mepgl run examples/default.py --workdir /path/to/project
+mepgl post simulation-name --workdir /path/to/project
 ```
 
-The launcher uses `./mepgl-solver` by default. An installed or alternate solver
-can be selected with `--solver /path/to/mepgl-solver` or the `MEPGL_SOLVER`
-environment variable.
+During source development, `pixi run run` invokes the same entry point from the
+editable Pixi environment with `examples/default.py` and the locally built
+solver. The `MEPGL_SOLVER` environment variable is also supported.
 
-If you want to skip the generation of the initial guess: `./run.py --no-init` or `./run.py -ni` 
-If you want to reload the output of the simulation and continue the optimization: `./run.py --reload-continue` or `./run.py -rc` 
+If you want to skip the generation of the initial guess: `mepgl run CONFIG --no-init` or `mepgl run CONFIG -ni`.
+If you want to reload the output of the simulation and continue the optimization: `mepgl run CONFIG --reload-continue` or `mepgl run CONFIG -rc`.
 
 Runtime commands (press the key and then Enter):
 - `+` and `-` change the number of relaxation steps.
@@ -103,12 +105,20 @@ Runtime commands (press the key and then Enter):
 
 The results of the simulation can be found in the `./simulations` folder under a directory with the name of the simulation.
 
-To run simulations in batches the `./batch_run.py` file can be used. You will need to edit it and the config file.
+Use `mepgl run CONFIG --reload-continue` to copy a simulation's previous
+output back to its input and continue the optimization.
 
-If you want to continue a simulation run `./reload.py` to load the output of the previous run as initial guess, 
-then run the simulation with `./run.py --noinit` to prevent overwriting the input files.
+During source development, `python tools/rtanim.py` provides the legacy
+real-time energy plot.
 
-You can check the mep in real-time while the simulation is running using `./rtanim.py`. 
+### Repository layout
+
+- `src/mepgl/` contains the installable Python package and CLI.
+- `solver/` contains the CUDA/C++ solver and CMake build.
+- `examples/` contains simulation configurations.
+- `tests/` contains Python and GPU qualification tests.
+- `tools/` contains repository-only parameter, data-editing, and visualization
+  utilities.
 
 ### Checks
 

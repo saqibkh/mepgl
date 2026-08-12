@@ -1,18 +1,7 @@
 #!/usr/bin/env python3
 import numpy as np
 
-from mepgl_lib.builder import StringBuilder
-
-############################# Batched parameters ##########################################
-# import json
-# with open('./batched_params.json') as json_file:
-#     batched_params = json.load(json_file)
-
-# h = batched_params['h']
-# gamma = batched_params['gamma']
-# simulation_name = f"syse-composite-{h:3.2}-gamma{gamma:+4.2f}"
-
-#############################################################################################
+from mepgl.builder import StringBuilder
 
 # Name of the simulation
 simulation_name = "single_component_test"

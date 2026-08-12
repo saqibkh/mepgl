@@ -7,8 +7,9 @@ Real time plotter for mepgl.
 import numpy as np
 from matplotlib import pyplot as plt
 from matplotlib.animation import FuncAnimation
+from importlib.resources import files
 
-plt.style.use("mepgl.mplstyle")
+plt.style.use(str(files("mepgl").joinpath("mepgl.mplstyle")))
 
 history_N = 30
 fn_history = np.zeros(history_N)
@@ -61,4 +62,3 @@ def update_frame(frame):
 animation = FuncAnimation(fig, update_frame, interval=1000)
 
 plt.show()
-

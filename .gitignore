@@ -15,10 +15,8 @@ __pycache__/
 .vscode/
 .pixi/
 build/
-mepgl/simulations/
-mepgl/output/
+simulations/
+output/
 
 # Files
-mepgl/mepgl
-mepgl/mepgl-solver
-mepgl/src/config.cuh
+solver/mepgl-solver

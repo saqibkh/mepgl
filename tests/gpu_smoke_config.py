@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from mepgl_lib.builder import StringBuilder
+from mepgl.builder import StringBuilder
 
 simulation_name = "mepgl_smoke"
 dev_number = 0
