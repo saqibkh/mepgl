@@ -59,9 +59,7 @@ pixi install
 
 Pixi provides Python, a CUDA 12.x compiler and runtime libraries (12.8 in the
 locked environment), CMake, Boost, Zlib, and the scientific Python
-dependencies. The NVIDIA driver remains a host-system dependency. The
-deliberately narrow platform and solver scope for
-the first v3 package is recorded in [AGENTS.md](AGENTS.md).
+dependencies. The NVIDIA driver remains a host-system dependency.
 
 #### Build the solver
 

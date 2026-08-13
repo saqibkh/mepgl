@@ -10,8 +10,6 @@ This development line is intended for MEPGL 3.0.
 
 - Provide an installed Typer-based `mepgl` command with `run` and `post`
   subcommands that operate outside the source repository.
-- Define the initial packaged platform, CUDA, GPU, and solver-variant support
-  contract in `AGENTS.md`.
 - Add CLI tests and an end-to-end deterministic GPU package qualification test.
 - Add native solver version and machine-readable build metadata reporting.
 - Add a rattler-build recipe for a complete `linux-64`, Python 3.12, CUDA 12.8,
@@ -43,6 +41,11 @@ This development line is intended for MEPGL 3.0.
 
 ### Changed
 
+- Make CLI help tests insensitive to ANSI styling, expose pytest through the
+  `dev` project extra, centralize pytest options, and let every Python version
+  in the CI matrix finish.
+- Update GitHub Actions to current releases and declare minimal token
+  permissions for test, release, and publishing workflows.
 - Widen the Python and CUDA dependency pins in `pyproject.toml` and
   `recipe/recipe.yaml` from an exact minor version (`3.12.*`/`12.8.*`) to a
   range (Python `>=3.11`, CUDA `12.*`). Qualification is still performed with

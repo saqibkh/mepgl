@@ -3478,4 +3478,5 @@ packages:
   - scipy
   - tqdm
   - typer>=0.16,<1
+  - pytest>=9 ; extra == 'dev'
   requires_python: '>=3.11'

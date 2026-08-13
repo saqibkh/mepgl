@@ -1,5 +1,4 @@
 include CHANGELOG.md
-include AGENTS.md
 include solver/CMakeLists.txt
 include solver/build.sh
 include solver/build_config.hpp.in

@@ -1,5 +1,6 @@
 """Tests for the installed MEPGL command-line contract."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from mepgl.launcher import SolverCompatibilityError, validate_solver_build
 
 
 runner = CliRunner()
+ANSI_STYLE = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def test_top_level_help_lists_commands() -> None:
@@ -24,8 +26,9 @@ def test_run_help_describes_working_directory() -> None:
     result = runner.invoke(app, ["run", "--help"])
 
     assert result.exit_code == 0
-    assert "--workdir" in result.stdout
-    assert "--solver" in result.stdout
+    help_text = ANSI_STYLE.sub("", result.stdout)
+    assert "--workdir" in help_text
+    assert "--solver" in help_text
 
 
 def test_post_requires_a_simulation_name() -> None:
