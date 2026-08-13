@@ -22,9 +22,7 @@ build:
       -G Ninja \
       -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
-      -DCMAKE_CUDA_ARCHITECTURES="75;80-real;86-real;89-real;90-real" \
-      -DMEPGL_MULTICOMPONENT=ON \
-      -DMEPGL_THIN_FILM=OFF
+      -DCMAKE_CUDA_ARCHITECTURES="75;80-real;86-real;89-real;90-real"
     cmake --build "${SRC_DIR}/../mepgl-native-build" --parallel
     cmake --install "${SRC_DIR}/../mepgl-native-build"
 
@@ -33,23 +31,23 @@ requirements:
     - ${{ compiler('cxx') }}
     - ${{ stdlib('c') }}
     - cmake >=3.24
-    - cuda-nvcc 12.8.*
+    - cuda-nvcc 12.*
     - ninja
   host:
-    - python 3.12.*
+    - python >=3.11
     - pip
     - setuptools >=77
     - wheel
     - boost-cpp >=1.85,<2
-    - cuda-version 12.8.*
-    - cuda-cudart-dev 12.8.*
-    - libcusparse-dev 12.5.*
+    - cuda-version 12.*
+    - cuda-cudart-dev 12.*
+    - libcusparse-dev 12.*
     - zlib
   run:
-    - python >=3.12,<3.13
+    - python >=3.11
     - boost-cpp >=1.85,<2
-    - cuda-version 12.8.*
-    - libcusparse >=12.5,<13
+    - cuda-version 12.*
+    - libcusparse >=12,<13
     - zlib
     - h5py
     - matplotlib
@@ -77,9 +75,9 @@ tests:
       - mepgl-solver-f32 --version
       - mepgl-solver-f64 --version
       - >-
-        python -c "import json, subprocess; info = json.loads(subprocess.check_output(['mepgl-solver-f32', '--build-info'], text=True)); assert info == {'version': '3.0.0.dev0', 'precision': 'single', 'components': 'multi', 'thin_film': False, 'cuda_architectures': '75;80-real;86-real;89-real;90-real'}, info"
+        python -c "import json, subprocess; info = json.loads(subprocess.check_output(['mepgl-solver-f32', '--build-info'], text=True)); assert info == {'version': '3.0.0.dev0', 'precision': 'single', 'cuda_architectures': '75;80-real;86-real;89-real;90-real'}, info"
       - >-
-        python -c "import json, subprocess; info = json.loads(subprocess.check_output(['mepgl-solver-f64', '--build-info'], text=True)); assert info == {'version': '3.0.0.dev0', 'precision': 'double', 'components': 'multi', 'thin_film': False, 'cuda_architectures': '75;80-real;86-real;89-real;90-real'}, info"
+        python -c "import json, subprocess; info = json.loads(subprocess.check_output(['mepgl-solver-f64', '--build-info'], text=True)); assert info == {'version': '3.0.0.dev0', 'precision': 'double', 'cuda_architectures': '75;80-real;86-real;89-real;90-real'}, info"
     requirements:
       run:
         - pip

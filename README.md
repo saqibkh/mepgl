@@ -28,9 +28,10 @@ runtime environment with:
 pixi install
 ```
 
-Pixi provides Python, the CUDA 12.8 compiler and runtime libraries, CMake,
-Boost, Zlib, and the scientific Python dependencies. The NVIDIA driver remains
-a host-system dependency. The deliberately narrow platform and solver scope for
+Pixi provides Python, a CUDA 12.x compiler and runtime libraries (12.8 in the
+locked environment), CMake, Boost, Zlib, and the scientific Python
+dependencies. The NVIDIA driver remains a host-system dependency. The
+deliberately narrow platform and solver scope for
 the first v3 package is recorded in [AGENTS.md](AGENTS.md).
 
 ### Build the solver
@@ -55,18 +56,14 @@ pixi run -e default bash solver/build.sh --cuda-architectures 75
 Without `--cuda-architectures`, the build script produces a multi-architecture
 fat binary instead: real code for compute capabilities 7.5, 8.0, 8.6, 8.9, and
 9.0, plus PTX fallback compiled from 7.5 for newer architectures. This is what
-the Conda package ships. The build script also provides the following
-variants:
+the Conda package ships. `solver/build.sh --debug` produces a CUDA debug build.
 
-* `solver/build.sh --single-component` for a single condensate.
-* `solver/build.sh --thin-film` to omit magnetic self-field terms.
-* `solver/build.sh --debug` for a CUDA debug build.
-
-Options can be combined. Component count and thin-film support alter the
-compiled equations, so they must match `config.py`. Grid size, grid spacing,
-relaxation steps, CUDA device selection, and precision are runtime parameters
-and do not require recompilation of a matching pair of executables — only the
-right one of the pair needs to be invoked.
+Precision is the only physics property fixed by which executable you invoke.
+Component count (single- or multi-condensate) and thin-film/magnetic-self-field
+selection are runtime choices: every build accepts `--multicomponent` and
+`--thin-film`, and the Python launcher passes them automatically from
+`config.py`. Grid size, grid spacing, relaxation steps, and CUDA device
+selection are also runtime parameters and never require recompilation.
 
 Inspect a compiled solver's contract without initializing CUDA:
 
@@ -75,8 +72,8 @@ solver/mepgl-solver-f32 --version
 solver/mepgl-solver-f32 --build-info
 ```
 
-The latter reports JSON containing the version, precision, component mode,
-thin-film mode, and compiled CUDA architectures. The Python launcher checks
+The latter reports JSON containing the version, precision, and compiled CUDA
+architectures — the properties fixed at build time. The Python launcher checks
 these values before starting a simulation. CMake packages install both
 solvers into the selected executable directory, for example:
 
@@ -110,10 +107,10 @@ mepgl run examples/default.py --solver /path/to/mepgl-solver-f32
 The single-component example is a reduced-size reproduction of the straight-
 edge entry path in Fig. 1 of Benfenati et al. (2020): `kappa = 2`,
 `H = 0.6 H_c`, a Meissner initial state, and a centered one-vortex final state.
-Build the matching solver variant before running it:
+It uses the same solver executable as any other configuration, since component
+count is a runtime choice:
 
 ```
-pixi run -e default bash solver/build.sh --single-component --cuda-architectures 89
 pixi run mepgl run examples/single_component.py --solver solver/mepgl-solver-f32
 ```
 
@@ -163,8 +160,17 @@ pixi run gpu-check
 
 `check` compiles the Python sources and CUDA solver. `gpu-check` additionally
 runs, post-processes, and validates a deterministic 17×17, three-frame
-simulation. The latter requires access to an NVIDIA GPU. Distribution artifacts
-are built with:
+simulation. The latter requires access to an NVIDIA GPU.
+
+`tools/verify_runtime_physics_dispatch.py` is a one-time regression check for
+the runtime physics-dispatch refactor: it builds the pre-refactor, per-variant
+solver from git history alongside the current `mepgl-solver-f32`, runs the
+smoke case through both across all four multicomponent x thin-film
+combinations, and compares saved output numerically. Run it with
+`pixi run python tools/verify_runtime_physics_dispatch.py` on a machine with a
+working GPU.
+
+Distribution artifacts are built with:
 
 ```
 pixi run python-package

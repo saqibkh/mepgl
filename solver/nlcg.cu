@@ -14,19 +14,27 @@
 
 int mepgl_runtime_N = 0;
 real mepgl_runtime_dx = 0;
+bool mepgl_runtime_multicomponent = false;
+bool mepgl_runtime_thin_film = false;
 
 __device__ __constant__ int mepgl_device_N;
 __device__ __constant__ real mepgl_device_dx;
+__device__ __constant__ bool mepgl_device_multicomponent;
+__device__ __constant__ bool mepgl_device_thin_film;
 
 #define MEPGL_DEVICE_RUNTIME_CONFIG
 #include "runtime_config.cuh"
 
-void configureRuntime(int N_value, real dx_value)
+void configureRuntime(int N_value, real dx_value, bool multicomponent, bool thin_film)
 {
     mepgl_runtime_N = N_value;
     mepgl_runtime_dx = dx_value;
+    mepgl_runtime_multicomponent = multicomponent;
+    mepgl_runtime_thin_film = thin_film;
     checkCudaErrors(cudaMemcpyToSymbol(mepgl_device_N, &N_value, sizeof(N_value)));
     checkCudaErrors(cudaMemcpyToSymbol(mepgl_device_dx, &dx_value, sizeof(dx_value)));
+    checkCudaErrors(cudaMemcpyToSymbol(mepgl_device_multicomponent, &multicomponent, sizeof(multicomponent)));
+    checkCudaErrors(cudaMemcpyToSymbol(mepgl_device_thin_film, &thin_film, sizeof(thin_film)));
 }
 
 // Define the formula for beta:
@@ -134,7 +142,7 @@ void freeEnergyDensity( int* comp_nn_map, int* sc_nn_map,
     int idx = idx_0 + N*N*blockIdx.y;
 
     real nl_term = b_1[idx_0]/2.0*sqr(a_1[idx_0]/b_1[idx_0] + sqr(psi_1[idx].x) + sqr(psi_1[idx].y));
-    #ifdef MULTICOMPONENT
+    if (MULTICOMPONENT) {
 
         nl_term += b_2[idx_0]/2.0*sqr(a_2[idx_0]/b_2[idx_0] + sqr(psi_2[idx].x) + sqr(psi_2[idx].y));
         
@@ -150,7 +158,7 @@ void freeEnergyDensity( int* comp_nn_map, int* sc_nn_map,
         nl_term += delta[0]/2.0 * (+ sqr(psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y) 
                                    - sqr(psi_1[idx].x * psi_2[idx].y - psi_1[idx].y * psi_2[idx].x) );
         #endif
-    #endif
+    }
 
     nl_term *= ( int2bit(sc_nn_map[idx_0], 0)*int2bit(sc_nn_map[idx_0], 1)*int2bit(sc_nn_map[idx_0], 2) + 
                  int2bit(sc_nn_map[idx_0], 2)*int2bit(sc_nn_map[idx_0], 3)*int2bit(sc_nn_map[idx_0], 4) + 
@@ -168,7 +176,7 @@ void freeEnergyDensity( int* comp_nn_map, int* sc_nn_map,
                         sqr(+(psi_1[idx + 1].y - psi_1[idx].y)/dx - q_1[0]*a[idx    ].x*psi_1[idx    ].x) + 
                         sqr(+(psi_1[idx + 1].y - psi_1[idx].y)/dx - q_1[0]*a[idx + 1].x*psi_1[idx + 1].x)
         );
-        #ifdef MULTICOMPONENT
+        if (MULTICOMPONENT) {
         kinetic_term_x += 0.25/m_xx_2[idx_0]*(
             sqr(-(psi_2[idx + 1].x - psi_2[idx].x)/dx - q_2[0]*a[idx    ].x*psi_2[idx    ].y) +
             sqr(-(psi_2[idx + 1].x - psi_2[idx].x)/dx - q_2[0]*a[idx + 1].x*psi_2[idx + 1].y) +
@@ -176,7 +184,7 @@ void freeEnergyDensity( int* comp_nn_map, int* sc_nn_map,
             sqr(+(psi_2[idx + 1].y - psi_2[idx].y)/dx - q_2[0]*a[idx    ].x*psi_2[idx    ].x) + 
             sqr(+(psi_2[idx + 1].y - psi_2[idx].y)/dx - q_2[0]*a[idx + 1].x*psi_2[idx + 1].x)
         );
-        #endif
+        }
     }
         
     if(int2bit(sc_nn_map[idx_0], 2)){
@@ -188,7 +196,7 @@ void freeEnergyDensity( int* comp_nn_map, int* sc_nn_map,
                         sqr(+(psi_1[idx + N].y - psi_1[idx].y)/dx - q_1[0]*a[idx + N].y*psi_1[idx + N].x)
                     );
 
-        #ifdef MULTICOMPONENT
+        if (MULTICOMPONENT) {
         kinetic_term_y += 0.25/m_yy_2[idx_0]*(
                             sqr(-(psi_2[idx + N].x - psi_2[idx].x)/dx - q_2[0]*a[idx    ].y*psi_2[idx    ].y) +
                             sqr(-(psi_2[idx + N].x - psi_2[idx].x)/dx - q_2[0]*a[idx + N].y*psi_2[idx + N].y) +
@@ -196,7 +204,7 @@ void freeEnergyDensity( int* comp_nn_map, int* sc_nn_map,
                             sqr(+(psi_2[idx + N].y - psi_2[idx].y)/dx - q_2[0]*a[idx    ].y*psi_2[idx    ].x) + 
                             sqr(+(psi_2[idx + N].y - psi_2[idx].y)/dx - q_2[0]*a[idx + N].y*psi_2[idx + N].x)
                         );
-        #endif
+        }
     }
     
     
@@ -223,8 +231,10 @@ void freeEnergyDensity( int* comp_nn_map, int* sc_nn_map,
     #ifndef NO_NL
     fenergy_density[idx] += nl_term*dx*dx;
     #endif
-    #if !defined(NO_EM) && !defined(NO_SELF_FIELD)
+    #ifndef NO_EM
+    if (!THIN_FILM) {
     fenergy_density[idx] += em_term*dx*dx;
+    }
     #endif
 }
 
@@ -334,7 +344,7 @@ void computeJBKernel(int *comp_nn_map, int *sc_nn_map,
         );
     }    
     
-    #ifdef MULTICOMPONENT
+    if (MULTICOMPONENT) {
 
     j_2[idx].x = 0;
     j_2[idx].y = 0;
@@ -375,7 +385,7 @@ void computeJBKernel(int *comp_nn_map, int *sc_nn_map,
         );
     }
 
-    #endif
+    }
 }
 
 __host__
@@ -454,7 +464,7 @@ void computeAbsGradKernel(int *sc_nn_map,
         );
     }    
     
-    #ifdef MULTICOMPONENT
+    if (MULTICOMPONENT) {
 
     psi_2_abs[idx] = std::sqrt(sqr(psi_2[idx].x) + sqr(psi_2[idx].y));
 
@@ -497,7 +507,7 @@ void computeAbsGradKernel(int *sc_nn_map,
         );
     }    
 
-    #endif
+    }
 }
 
 __host__
@@ -630,7 +640,7 @@ void gradientPsi( int* comp_nn_map, int* sc_nn_map,
              int2bit(sc_nn_map[idx_0], 7) * int2bit(sc_nn_map[idx_0], 0))/2.0f;   
     }
 
-    #ifdef MULTICOMPONENT
+    if (MULTICOMPONENT) {
     psi_2_g[idx].x = (2*a_2[idx_0]*psi_2[idx].x + b_2[idx_0]*2*psi_2[idx].x*(sqr(psi_2[idx].x) + sqr(psi_2[idx].y)))*area_factor;
     psi_2_g[idx].y = (2*a_2[idx_0]*psi_2[idx].y + b_2[idx_0]*2*psi_2[idx].y*(sqr(psi_2[idx].x) + sqr(psi_2[idx].y)))*area_factor;
 
@@ -749,7 +759,7 @@ void gradientPsi( int* comp_nn_map, int* sc_nn_map,
         ) * (int2bit(sc_nn_map[idx_0], 4) * int2bit(sc_nn_map[idx_0], 5) +
              int2bit(sc_nn_map[idx_0], 7) * int2bit(sc_nn_map[idx_0], 0))/2.0f;   
     }
-    #endif
+    }
 
     psi_1_g[idx].x *= dx*dx;
     psi_1_g[idx].y *= dx*dx;   
@@ -821,7 +831,7 @@ void gradientA( int* comp_nn_map, int* sc_nn_map,
              int2bit(sc_nn_map[idx_0], 7) * int2bit(sc_nn_map[idx_0], 0))/2.0f;
     }        
     
-    #ifdef MULTICOMPONENT
+    if (MULTICOMPONENT) {
     if (int2bit(sc_nn_map[idx_0], 0)){
         a_g[idx].x += -0.5*q_2[0]/m_xx_2[idx_0]*(
             
@@ -861,7 +871,7 @@ void gradientA( int* comp_nn_map, int* sc_nn_map,
         ) * (int2bit(sc_nn_map[idx_0], 4) * int2bit(sc_nn_map[idx_0], 5) +
              int2bit(sc_nn_map[idx_0], 7) * int2bit(sc_nn_map[idx_0], 0))/2.0f;
     }
-    #endif
+    }
 
 
     // Curl term 
@@ -1054,7 +1064,7 @@ void polynomialExpansion(int* comp_nn_map, int* sc_nn_map,
     poly_coeff_density[idx].z += b_1[idx_0]*(                       nl_term[1]*nl_term[2] ) * area_factor*dx*dx;
     poly_coeff_density[idx].w += b_1[idx_0]*( 0.5*sqr(nl_term[2])                         ) * area_factor*dx*dx;
 
-    #ifdef MULTICOMPONENT
+    if (MULTICOMPONENT) {
 
     nl_term[0] =  (a_2[idx_0]/b_2[idx_0] + sqr(psi_2[idx].x) + sqr(psi_2[idx].y));
     nl_term[1] = +2*(psi_2[idx].x*psi_2_d[idx].x + psi_2[idx].y*psi_2_d[idx].y);
@@ -1117,11 +1127,12 @@ void polynomialExpansion(int* comp_nn_map, int* sc_nn_map,
                                                   - sqr(psi_1_d[idx].x * psi_2_d[idx].y - psi_1_d[idx].y * psi_2_d[idx].x) 
                                                  ) * area_factor*dx*dx;
     #endif
-    #endif
+    }
     #endif
 
     // EM Term
-    #if !defined(NO_EM) && !defined(NO_SELF_FIELD)
+    #ifndef NO_EM
+    if (!THIN_FILM) {
     real em_term[2];
     if(int2bit(comp_nn_map[idx_0], 0) && int2bit(comp_nn_map[idx_0], 1) && int2bit(comp_nn_map[idx_0], 2)){
         em_term[0] = ((a[idx+1].y - a[idx].y)/dx - (a[idx+N].x - a[idx].x)/dx - h[idx_0]);
@@ -1158,7 +1169,8 @@ void polynomialExpansion(int* comp_nn_map, int* sc_nn_map,
         poly_coeff_density[idx].x += (                       em_term[0]*em_term[1] )*0.25*dx*dx;
         poly_coeff_density[idx].y += ( 0.5*sqr(em_term[1])                         )*0.25*dx*dx;
     }
-    #endif 
+    }
+    #endif
     
     // Kinetic term
     #ifndef NO_KINETIC
@@ -1273,7 +1285,7 @@ void polynomialExpansion(int* comp_nn_map, int* sc_nn_map,
                 )/(2*m_yy_1[idx_0])*coeff_y*dx*dx;   
     }
 
-    #ifdef MULTICOMPONENT
+    if (MULTICOMPONENT) {
 
     if(int2bit(sc_nn_map[idx_0], 0)){
         kinetic_term_x[0][0] = (-(psi_2[idx + 1].x - psi_2[idx].x)/dx - q_2[0]*a[idx    ].x*psi_2[idx    ].y) ;
@@ -1380,7 +1392,7 @@ void polynomialExpansion(int* comp_nn_map, int* sc_nn_map,
                 )/(2*m_yy_2[idx_0])*coeff_y*dx*dx;   
     }
 
-    #endif
+    }
     #endif
 }
 
@@ -1404,10 +1416,10 @@ void updateFields(real2 *a, real2 *psi_1, real2 *psi_2,
     psi_1[idx].x = psi_1[idx].x + alpha[blockIdx.y] * psi_1_d[idx].x;
     psi_1[idx].y = psi_1[idx].y + alpha[blockIdx.y] * psi_1_d[idx].y;
     
-    #ifdef MULTICOMPONENT
+    if (MULTICOMPONENT) {
     psi_2[idx].x = psi_2[idx].x + alpha[blockIdx.y] * psi_2_d[idx].x;
     psi_2[idx].y = psi_2[idx].y + alpha[blockIdx.y] * psi_2_d[idx].y;
-    #endif
+    }
 }
  
 __global__
@@ -1542,14 +1554,14 @@ void nlcgSteps(
                                                                   dev_a_g, dev_psi_1_g, dev_psi_2_g);
                     
     
-        #ifndef NO_SELF_FIELD
+        if (!THIN_FILM) {
         gradientA <<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_comp_nn_map, dev_sc_nn_map, 
                                                             dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1, 
                                                             dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2, 
                                                             dev_h, dev_q_1, dev_q_2, dev_eta, dev_gamma, dev_delta,
                                                             dev_a, dev_psi_1, dev_psi_2,
                                                             dev_a_g, dev_psi_1_g, dev_psi_2_g);
-        #endif
+        }
 
         checkCudaErrors(cudaDeviceSynchronize());  
 

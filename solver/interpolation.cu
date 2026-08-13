@@ -36,10 +36,10 @@ __device__ inline real cub(real x) { return x*x*x; }
 /***************************** Arc Length code ********************************/
 
 __global__
-void arcLengthParametrization(int N, int F, real2 *a, real2 *psi_1, real2 *psi_2, real* delta_s2){
+void arcLengthParametrization(int N, int F, real2 *a, real2 *psi_1, real2 *psi_2, real* delta_s2, bool multicomponent){
 
     // For each point in each frame compute the delta_s^2 (modulus squared of the difference)
-    
+
     int idx = blockDim.x * blockIdx.x + threadIdx.x;
 
     if ((idx >= N*N)||(blockIdx.y == 0)){
@@ -48,27 +48,27 @@ void arcLengthParametrization(int N, int F, real2 *a, real2 *psi_1, real2 *psi_2
 
     idx += N*N*blockIdx.y;
 
-    #ifdef MULTICOMPONENT
+    if (multicomponent) {
     atomicAdd(&delta_s2[blockIdx.y], sqr((a[idx].x - a[idx - N*N].x)) +
                                      sqr((a[idx].y - a[idx - N*N].y)) +
                                      sqr((psi_1[idx].x - psi_1[idx - N*N].x)) +
                                      sqr((psi_1[idx].y - psi_1[idx - N*N].y)) +
                                      sqr((psi_2[idx].x - psi_2[idx - N*N].x)) +
-                                     sqr((psi_2[idx].y - psi_2[idx - N*N].y)) ); 
-    #else
+                                     sqr((psi_2[idx].y - psi_2[idx - N*N].y)) );
+    } else {
     atomicAdd(&delta_s2[blockIdx.y], sqr((a[idx].x - a[idx - N*N].x)) +
                                      sqr((a[idx].y - a[idx - N*N].y)) +
                                      sqr((psi_1[idx].x - psi_1[idx - N*N].x)) +
-                                     sqr((psi_1[idx].y - psi_1[idx - N*N].y)));  
-    #endif
+                                     sqr((psi_1[idx].y - psi_1[idx - N*N].y)));
+    }
 }
 
 
 __global__
-void arcLengthParametrizationJB(int N, int F, real *b, real2 *j_1, real2 *j_2, real* delta_s2){
+void arcLengthParametrizationJB(int N, int F, real *b, real2 *j_1, real2 *j_2, real* delta_s2, bool multicomponent){
 
     // For each point in each frame compute the delta_s^2 (modulus squared of the difference)
-    
+
     int idx = blockDim.x * blockIdx.x + threadIdx.x;
 
     if ((idx >= N*N)||(blockIdx.y == 0)){
@@ -77,17 +77,17 @@ void arcLengthParametrizationJB(int N, int F, real *b, real2 *j_1, real2 *j_2, r
 
     idx += N*N*blockIdx.y;
 
-    #ifdef MULTICOMPONENT
+    if (multicomponent) {
     atomicAdd(&delta_s2[blockIdx.y], sqr((b[idx] - b[idx - N*N])) +
                                      sqr((j_1[idx].x - j_1[idx - N*N].x)) +
                                      sqr((j_1[idx].y - j_1[idx - N*N].y)) +
                                      sqr((j_2[idx].x - j_2[idx - N*N].x)) +
-                                     sqr((j_2[idx].y - j_2[idx - N*N].y)) ); 
-    #else
+                                     sqr((j_2[idx].y - j_2[idx - N*N].y)) );
+    } else {
     atomicAdd(&delta_s2[blockIdx.y], sqr((b[idx] - b[idx - N*N])) +
                                      sqr((j_1[idx].x - j_1[idx - N*N].x)) +
-                                     sqr((j_1[idx].y - j_1[idx - N*N].y)) );  
-    #endif
+                                     sqr((j_1[idx].y - j_1[idx - N*N].y)) );
+    }
 }
 
 
@@ -95,10 +95,10 @@ __global__
 void arcLengthParametrizationAbsGrad( int N, int F,
                                       real* psi_1_abs, real2 *cd_1,
                                       real* psi_2_abs, real2 *cd_2,
-                                      real* delta_s2){
+                                      real* delta_s2, bool multicomponent){
 
     // For each point in each frame compute the delta_s^2 (modulus squared of the difference)
-    
+
     int idx = blockDim.x * blockIdx.x + threadIdx.x;
 
     if ((idx >= N*N)||(blockIdx.y == 0)){
@@ -107,19 +107,19 @@ void arcLengthParametrizationAbsGrad( int N, int F,
 
     idx += N*N*blockIdx.y;
 
-    #ifdef MULTICOMPONENT
+    if (multicomponent) {
     atomicAdd(&delta_s2[blockIdx.y], sqr((psi_1_abs[idx] - psi_1_abs[idx - N*N])) +
                                      sqr((cd_1[idx].x - cd_1[idx - N*N].x)) +
                                      sqr((cd_1[idx].y - cd_1[idx - N*N].y)) +
                                      sqr((psi_2_abs[idx] - psi_2_abs[idx - N*N])) +
                                      sqr((cd_2[idx].x - cd_2[idx - N*N].x)) +
-                                     sqr((cd_2[idx].y - cd_2[idx - N*N].y)) 
-                                     ); 
-    #else
+                                     sqr((cd_2[idx].y - cd_2[idx - N*N].y))
+                                     );
+    } else {
     atomicAdd(&delta_s2[blockIdx.y], sqr((psi_1_abs[idx] - psi_1_abs[idx - N*N])) +
                                      sqr((cd_1[idx].x - cd_1[idx - N*N].x)) +
-                                     sqr((cd_1[idx].y - cd_1[idx - N*N].y)) );  
-    #endif
+                                     sqr((cd_1[idx].y - cd_1[idx - N*N].y)) );
+    }
 }
 
 __global__
@@ -140,48 +140,48 @@ void computeArcLength(int F, real *s){
 
 
 __host__
-void arcLength(int N, int F, real *s, real2 *dev_a, real2 *dev_psi_1,  real2 *dev_psi_2){
+void arcLength(int N, int F, real *s, real2 *dev_a, real2 *dev_psi_1,  real2 *dev_psi_2, bool multicomponent){
 
     // Setting to zero s vector
-    checkCudaErrors(cudaMemset(s, 0, F*sizeof(real))); 
+    checkCudaErrors(cudaMemset(s, 0, F*sizeof(real)));
 
     // Filling s with delta_s^2
-    arcLengthParametrization<<< dim3(N, F), dim3(N, 1) >>>(N, F, dev_a, dev_psi_1, dev_psi_2, s);
-    checkCudaErrors(cudaDeviceSynchronize()); 
+    arcLengthParametrization<<< dim3(N, F), dim3(N, 1) >>>(N, F, dev_a, dev_psi_1, dev_psi_2, s, multicomponent);
+    checkCudaErrors(cudaDeviceSynchronize());
 
     computeArcLength <<< 1,1 >>>(F, s);
-    checkCudaErrors(cudaDeviceSynchronize()); 
+    checkCudaErrors(cudaDeviceSynchronize());
 }
 
 __host__
-void arcLengthJB(int N, int F, real *s_jb, real *b, real2 *j_1, real2 *j_2){
+void arcLengthJB(int N, int F, real *s_jb, real *b, real2 *j_1, real2 *j_2, bool multicomponent){
 
     // Setting to zero s vector
-    checkCudaErrors(cudaMemset(s_jb, 0, F*sizeof(real))); 
+    checkCudaErrors(cudaMemset(s_jb, 0, F*sizeof(real)));
 
     // Filling s with delta_s^2
-    arcLengthParametrizationJB<<< dim3(N, F), dim3(N, 1) >>>(N, F, b, j_1, j_2, s_jb);
-    checkCudaErrors(cudaDeviceSynchronize()); 
+    arcLengthParametrizationJB<<< dim3(N, F), dim3(N, 1) >>>(N, F, b, j_1, j_2, s_jb, multicomponent);
+    checkCudaErrors(cudaDeviceSynchronize());
 
     computeArcLength <<< 1,1 >>>(F, s_jb);
-    checkCudaErrors(cudaDeviceSynchronize()); 
+    checkCudaErrors(cudaDeviceSynchronize());
 }
 
 __host__
 void arcLengthAbsGrad(int N, int F, real *s_ag, real *dev_psi_1_abs, real2 *dev_cd_1,
-                                                 real *dev_psi_2_abs, real2 *dev_cd_2){
+                                                 real *dev_psi_2_abs, real2 *dev_cd_2, bool multicomponent){
 
     // Setting to zero s vector
-    checkCudaErrors(cudaMemset(s_ag, 0, F*sizeof(real))); 
+    checkCudaErrors(cudaMemset(s_ag, 0, F*sizeof(real)));
 
     // Filling s with delta_s^2
     arcLengthParametrizationAbsGrad<<< dim3(N, F), dim3(N, 1) >>>(N, F, dev_psi_1_abs, dev_cd_1,
                                                                         dev_psi_2_abs, dev_cd_2,
-                                                                        s_ag);
-    checkCudaErrors(cudaDeviceSynchronize()); 
+                                                                        s_ag, multicomponent);
+    checkCudaErrors(cudaDeviceSynchronize());
 
     computeArcLength <<< 1,1 >>>(F, s_ag);
-    checkCudaErrors(cudaDeviceSynchronize()); 
+    checkCudaErrors(cudaDeviceSynchronize());
 }
 
 /*********************** Redistribution code ********************************/
@@ -226,9 +226,10 @@ void generateNewFramesLinear(int N, int F, real *s, real2 *f, real F_new, real2 
 }
 
 __host__
-void redistributeLinear(cusparseHandle_t handle, int N, 
+void redistributeLinear(cusparseHandle_t handle, int N,
                         int F, real *s, real2 *dev_a, real2 *dev_psi_1, real2 *dev_psi_2,
-                        int F_new, real2 *dev_a_new, real2 *dev_psi_1_new,real2 *dev_psi_2_new){
+                        int F_new, real2 *dev_a_new, real2 *dev_psi_1_new,real2 *dev_psi_2_new,
+                        bool multicomponent){
 
        // Define a function which redistribute the images for each field
     auto redistributeField = [&] (real2 *f, real2 *f_new) -> void {
@@ -243,10 +244,10 @@ void redistributeLinear(cusparseHandle_t handle, int N,
     // Apply the above function
     redistributeField(dev_a, dev_a_new);
     redistributeField(dev_psi_1, dev_psi_1_new);
-    #ifdef MULTICOMPONENT
+    if (multicomponent) {
     redistributeField(dev_psi_2, dev_psi_2_new);
-    #endif
-}   
+    }
+}
 
 __global__ 
 void buildHMatrix(int F, real *s, real *h, real *dl, real *d, real *du){
@@ -401,9 +402,10 @@ void generateNewFramesCubic(int N, int F, real *h, real *SigmaX, real *SigmaY, r
 }
 
 __host__
-void redistributeCubic(cusparseHandle_t handle, int N, 
-                        int F, real *s, real2 *dev_a, real2 *dev_psi_1, real2 *dev_psi_2, 
-                        int F_new, real2 *dev_a_new, real2 *dev_psi_1_new, real2 *dev_psi_2_new){
+void redistributeCubic(cusparseHandle_t handle, int N,
+                        int F, real *s, real2 *dev_a, real2 *dev_psi_1, real2 *dev_psi_2,
+                        int F_new, real2 *dev_a_new, real2 *dev_psi_1_new, real2 *dev_psi_2_new,
+                        bool multicomponent){
 
     // Allocate memory for the H matrix
     real *dev_h = nullptr;
@@ -466,9 +468,9 @@ void redistributeCubic(cusparseHandle_t handle, int N,
     // Apply the above function
     redistributeField(dev_a, dev_a_new);
     redistributeField(dev_psi_1, dev_psi_1_new);
-    #ifdef MULTICOMPONENT
+    if (multicomponent) {
     redistributeField(dev_psi_2, dev_psi_2_new);
-    #endif
+    }
 
     // Cleaning
     checkCudaErrors(cudaFree(dev_h)); 

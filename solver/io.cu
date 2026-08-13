@@ -6,10 +6,10 @@
 
 namespace fs = std::experimental::filesystem;
 
-void loadInput(std::string simulation_name, unsigned int F, unsigned int N, real2 *r, int* comp_domain, int* sc_domain, 
+void loadInput(std::string simulation_name, unsigned int F, unsigned int N, real2 *r, int* comp_domain, int* sc_domain,
     real *a_1, real *b_1, real *m_xx_1, real *m_yy_1, real *a_2, real *b_2, real *m_xx_2, real *m_yy_2, real *h,
     real *q_1, real *q_2, real *eta, real *gamma, real *delta,
-    real2 *psi_1, real2 *psi_2, real2 *a){
+    real2 *psi_1, real2 *psi_2, real2 *a, bool multicomponent){
 
     std::string simulation_init_path = "./simulations/"+simulation_name+"/input_data/";
 
@@ -99,12 +99,15 @@ void loadInput(std::string simulation_name, unsigned int F, unsigned int N, real
         real *u_1_temp  = u_1_arr.data<real>();
         real *v_1_temp  = v_1_arr.data<real>();
 
-        #ifdef MULTICOMPONENT
-        cnpy::NpyArray  u_2_arr = cnpy::npy_load(simulation_init_path + std::to_string(n) + "/" + "u_2.npy");
-        cnpy::NpyArray  v_2_arr = cnpy::npy_load(simulation_init_path + std::to_string(n) + "/" + "v_2.npy");
-        real *u_2_temp  = u_2_arr.data<real>();
-        real *v_2_temp  = v_2_arr.data<real>();
-        #endif
+        cnpy::NpyArray u_2_arr, v_2_arr;
+        real *u_2_temp = nullptr;
+        real *v_2_temp = nullptr;
+        if (multicomponent) {
+        u_2_arr = cnpy::npy_load(simulation_init_path + std::to_string(n) + "/" + "u_2.npy");
+        v_2_arr = cnpy::npy_load(simulation_init_path + std::to_string(n) + "/" + "v_2.npy");
+        u_2_temp = u_2_arr.data<real>();
+        v_2_temp = v_2_arr.data<real>();
+        }
 
         for (int i = 0; i < N; i++)
         {
@@ -115,21 +118,21 @@ void loadInput(std::string simulation_name, unsigned int F, unsigned int N, real
                 psi_1[i+N*j+N*N*n].x = (real)u_1_temp[j+N*i];
                 psi_1[i+N*j+N*N*n].y = (real)v_1_temp[j+N*i];
 
-                #ifdef MULTICOMPONENT
+                if (multicomponent) {
                 psi_2[i+N*j+N*N*n].x = (real)u_2_temp[j+N*i];
                 psi_2[i+N*j+N*N*n].y = (real)v_2_temp[j+N*i];
-                #endif
+                }
             }
         }
     }
 }
 
-void saveOutput(std::string simulation_name, unsigned int F, unsigned int N, real2 *r, int* comp_domain, int* sc_domain, 
+void saveOutput(std::string simulation_name, unsigned int F, unsigned int N, real2 *r, int* comp_domain, int* sc_domain,
     real *a_1, real *b_1, real *m_xx_1, real *m_yy_1, real *a_2, real *b_2, real *m_xx_2, real *m_yy_2, real *h,
     real *q_1, real *q_2, real *eta, real *gamma, real *delta,
     real2 *psi_1, real2 *psi_2, real2 *a,
     real2 *j_1, real2 *j_2, real *b,
-    real *fenergy, real *s, real *s_jb){
+    real *fenergy, real *s, real *s_jb, bool multicomponent){
 
     std::string simulation_output_path = "./simulations/"+simulation_name+"/output_data/";
     fs::create_directories(simulation_output_path);
@@ -240,7 +243,7 @@ void saveOutput(std::string simulation_name, unsigned int F, unsigned int N, rea
         cnpy::npy_save(simulation_output_path + std::to_string(n) + "/" + "ax.npy", &buff3[0], {N,N}, "w");
         cnpy::npy_save(simulation_output_path + std::to_string(n) + "/" + "ay.npy", &buff4[0], {N,N}, "w");
 
-        #ifdef MULTICOMPONENT
+        if (multicomponent) {
         for (int i = 0; i < N; i++)
         {
             for (int j = 0; j < N; j++)
@@ -252,7 +255,7 @@ void saveOutput(std::string simulation_name, unsigned int F, unsigned int N, rea
 
         cnpy::npy_save(simulation_output_path + std::to_string(n) + "/" + "u_2.npy", &buff1[0], {N,N}, "w");
         cnpy::npy_save(simulation_output_path + std::to_string(n) + "/" + "v_2.npy", &buff2[0], {N,N}, "w");
-        #endif
+        }
     }
 
     for (int n = 0; n < F; n++)
@@ -272,7 +275,7 @@ void saveOutput(std::string simulation_name, unsigned int F, unsigned int N, rea
         cnpy::npy_save(simulation_output_path + std::to_string(n) + "/" + "b.npy", &buff3[0], {N,N}, "w");
     }
 
-    #ifdef MULTICOMPONENT
+    if (multicomponent) {
     for (int n = 0; n < F; n++)
     {
         for (int i = 0; i < N; i++)
@@ -286,7 +289,7 @@ void saveOutput(std::string simulation_name, unsigned int F, unsigned int N, rea
         cnpy::npy_save(simulation_output_path + std::to_string(n) + "/" + "jx_2.npy", &buff1[0], {N,N}, "w");
         cnpy::npy_save(simulation_output_path + std::to_string(n) + "/" + "jy_2.npy", &buff2[0], {N,N}, "w");
     }
-    #endif
+    }
 }
 
 

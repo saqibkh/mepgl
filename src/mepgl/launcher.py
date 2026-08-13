@@ -53,16 +53,17 @@ def get_solver_build_info(solver):
 def validate_solver_build(
     info,
     *,
-    multicomponent,
-    thin_film,
     double_precision,
     expected_version=None,
 ):
-    """Reject a solver whose compiled variant differs from a simulation."""
+    """Reject a solver whose compiled precision differs from a simulation.
+
+    Component count and thin-film selection are runtime choices the solver
+    accepts from every build, so only precision and version are build-time
+    compatibility properties.
+    """
     expected = {
         "precision": "double" if double_precision else "single",
-        "components": "multi" if multicomponent else "single",
-        "thin_film": bool(thin_film),
     }
     if expected_version is not None:
         expected["version"] = expected_version
@@ -100,8 +101,6 @@ def launch_simulation(
     solver_info = get_solver_build_info(solver)
     validate_solver_build(
         solver_info,
-        multicomponent=multicomponent,
-        thin_film=thin_film,
         double_precision=double_precision,
         expected_version=_installed_version(),
     )

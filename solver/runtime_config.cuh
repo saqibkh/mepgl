@@ -6,9 +6,11 @@
 // Host-side copies used for allocation and launch geometry.
 extern int mepgl_runtime_N;
 extern real mepgl_runtime_dx;
+extern bool mepgl_runtime_multicomponent;
+extern bool mepgl_runtime_thin_film;
 
 // Set the host values and copy the kernel values to CUDA constant memory.
-void configureRuntime(int N, real dx);
+void configureRuntime(int N, real dx, bool multicomponent, bool thin_film);
 
 inline int runtimeBlockSize()
 {
@@ -26,9 +28,13 @@ inline int runtimeGridSize()
 #if defined(__CUDA_ARCH__) && defined(MEPGL_DEVICE_RUNTIME_CONFIG)
 #define N mepgl_device_N
 #define dx mepgl_device_dx
+#define MULTICOMPONENT mepgl_device_multicomponent
+#define THIN_FILM mepgl_device_thin_film
 #else
 #define N mepgl_runtime_N
 #define dx mepgl_runtime_dx
+#define MULTICOMPONENT mepgl_runtime_multicomponent
+#define THIN_FILM mepgl_runtime_thin_film
 #endif
 
 #define blockSizeX runtimeBlockSize()

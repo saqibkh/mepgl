@@ -8,9 +8,6 @@ if(POLICY CMP0167)
   cmake_policy(SET CMP0167 NEW)
 endif()
 
-option(MEPGL_MULTICOMPONENT "Build with the second condensate enabled" ON)
-option(MEPGL_THIN_FILM "Build without magnetic self-field terms" OFF)
-
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/../pyproject.toml" MEPGL_PYPROJECT)
 string(
   REGEX MATCH
@@ -47,9 +44,11 @@ set(MEPGL_SOLVER_SOURCES
   cnpy.cpp
 )
 
-# Precision is not a build-time choice: every configuration produces both a
-# single- (mepgl-solver-f32) and a double-precision (mepgl-solver-f64)
-# executable, so the launcher can select the one matching a simulation.
+# Precision is the only remaining build-time physics axis: every configuration
+# produces both a single- (mepgl-solver-f32) and a double-precision
+# (mepgl-solver-f64) executable, so the launcher can select the one matching a
+# simulation. Component count and thin-film/magnetic-self-field selection are
+# runtime choices inside each executable, made via --multicomponent/--thin-film.
 function(mepgl_add_solver_variant variant_suffix)
   set(target_name "mepgl_solver_${variant_suffix}")
 
@@ -67,12 +66,6 @@ function(mepgl_add_solver_variant variant_suffix)
     $<$<COMPILE_LANGUAGE:CXX>:-Wall>
   )
   target_compile_definitions(${target_name} PRIVATE ${ARGN})
-  if(MEPGL_MULTICOMPONENT)
-    target_compile_definitions(${target_name} PRIVATE MULTICOMPONENT)
-  endif()
-  if(MEPGL_THIN_FILM)
-    target_compile_definitions(${target_name} PRIVATE NO_SELF_FIELD)
-  endif()
 
   install(
     TARGETS ${target_name}

@@ -74,12 +74,8 @@ def test_matching_solver_build_is_accepted() -> None:
         {
             "version": "3.0.0.dev0",
             "precision": "single",
-            "components": "multi",
-            "thin_film": False,
             "cuda_architectures": "89",
         },
-        multicomponent=True,
-        thin_film=False,
         double_precision=False,
         expected_version="3.0.0.dev0",
     )
@@ -91,11 +87,7 @@ def test_incompatible_solver_build_is_rejected() -> None:
             {
                 "version": "3.0.0.dev0",
                 "precision": "single",
-                "components": "multi",
-                "thin_film": False,
             },
-            multicomponent=True,
-            thin_film=False,
             double_precision=True,
             expected_version="3.0.0.dev0",
         )

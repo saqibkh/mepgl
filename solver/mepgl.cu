@@ -47,23 +47,11 @@ void printBuildInfo(){
 #else
     constexpr const char *precision = "single";
 #endif
-#ifdef MULTICOMPONENT
-    constexpr const char *components = "multi";
-#else
-    constexpr const char *components = "single";
-#endif
-#ifdef NO_SELF_FIELD
-    constexpr bool thin_film = true;
-#else
-    constexpr bool thin_film = false;
-#endif
 
     std::cout
         << "{\"version\":\"" << MEPGL_VERSION
         << "\",\"precision\":\"" << precision
-        << "\",\"components\":\"" << components
-        << "\",\"thin_film\":" << (thin_film ? "true" : "false")
-        << ",\"cuda_architectures\":\"" << MEPGL_CUDA_ARCHITECTURES
+        << "\",\"cuda_architectures\":\"" << MEPGL_CUDA_ARCHITECTURES
         << "\"}\n";
 }
 
@@ -77,7 +65,7 @@ void loop( bool &stop_flag,
            real2* &dev_a, real2* &dev_psi_1, real2* &dev_psi_2,
            real* dev_b, real2 *dev_j_1, real2 *dev_j_2,
            real* fenergy, real *s, real *s_jb,
-           bool &nlcg, char &mode){
+           bool &nlcg, char &mode, bool multicomponent){
 
     // Stuff for linesearch
     real4 *poly_coeff = nullptr;
@@ -222,7 +210,7 @@ void loop( bool &stop_flag,
 
 
             printf("=> Linear interpolation step \n");
-            arcLength(N, F, s, dev_a, dev_psi_1, dev_psi_2);
+            arcLength(N, F, s, dev_a, dev_psi_1, dev_psi_2, multicomponent);
 
             computeJB(F, dev_comp_nn_map, dev_sc_nn_map,
                 dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1, 
@@ -230,8 +218,8 @@ void loop( bool &stop_flag,
                 dev_h, dev_q_1, dev_q_2,
                 dev_a, dev_psi_1, dev_psi_2,
                 dev_b, dev_j_1, dev_j_2);
-            arcLengthJB(N, F, s_jb, dev_b, dev_j_1, dev_j_2);
-            
+            arcLengthJB(N, F, s_jb, dev_b, dev_j_1, dev_j_2, multicomponent);
+
             // computeAbsGrad(F, dev_sc_nn_map,
             //                dev_q_1, dev_q_2,
             //                dev_a, dev_psi_1, dev_psi_2,
@@ -240,8 +228,8 @@ void loop( bool &stop_flag,
             // arcLengthAbsGrad(N, F, s_jb, dev_psi_abs_1, dev_cd_1,
             //                              dev_psi_abs_1, dev_cd_2);
 
-            redistributeLinear(handle, N, F, S, dev_a, dev_psi_1, dev_psi_2, 
-                                         F, dev_a_new, dev_psi_1_new, dev_psi_2_new);
+            redistributeLinear(handle, N, F, S, dev_a, dev_psi_1, dev_psi_2,
+                                         F, dev_a_new, dev_psi_1_new, dev_psi_2_new, multicomponent);
     
             // checkCudaErrors(cudaMemcpy(dev_a_new, dev_a, F*N*N*sizeof(real2), cudaMemcpyDeviceToDevice));
             // checkCudaErrors(cudaMemcpy(dev_psi_1_new, dev_psi_1, F*N*N*sizeof(real2), cudaMemcpyDeviceToDevice));
@@ -287,16 +275,16 @@ void loop( bool &stop_flag,
             #ifndef DOUBLE_PRECISION
 
             printf("=> Cubic interpolation step \n");
-            arcLength(N, F, s, dev_a, dev_psi_1, dev_psi_2);          
+            arcLength(N, F, s, dev_a, dev_psi_1, dev_psi_2, multicomponent);
             computeJB(F, dev_comp_nn_map, dev_sc_nn_map,
-                dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1, 
-                dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2, 
-                dev_h, dev_q_1, dev_q_2, 
+                dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1,
+                dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2,
+                dev_h, dev_q_1, dev_q_2,
                 dev_a, dev_psi_1, dev_psi_2,
                 dev_b, dev_j_1, dev_j_2);
-            arcLengthJB(N, F, s_jb, dev_b, dev_j_1, dev_j_2);
-            redistributeCubic(handle, N, F, S, dev_a, dev_psi_1, dev_psi_2, 
-                                                F, dev_a_new, dev_psi_1_new, dev_psi_2_new);
+            arcLengthJB(N, F, s_jb, dev_b, dev_j_1, dev_j_2, multicomponent);
+            redistributeCubic(handle, N, F, S, dev_a, dev_psi_1, dev_psi_2,
+                                                F, dev_a_new, dev_psi_1_new, dev_psi_2_new, multicomponent);
     
             real2* temp_a = dev_a;
             dev_a = dev_a_new;
@@ -494,16 +482,6 @@ int main(int argc, const char *argv[]){
               requested_multicomponent, requested_thin_film,
               requested_double_precision);
 
-#ifdef MULTICOMPONENT
-    constexpr bool compiled_multicomponent = true;
-#else
-    constexpr bool compiled_multicomponent = false;
-#endif
-#ifdef NO_SELF_FIELD
-    constexpr bool compiled_thin_film = true;
-#else
-    constexpr bool compiled_thin_film = false;
-#endif
 #ifdef MEPGL_DOUBLE_PRECISION
     constexpr bool compiled_double_precision = true;
 #else
@@ -515,11 +493,9 @@ int main(int argc, const char *argv[]){
                   << "and relaxation steps must be positive.\n";
         return 2;
     }
-    if (requested_multicomponent != compiled_multicomponent ||
-        requested_thin_film != compiled_thin_film ||
-        requested_double_precision != compiled_double_precision) {
-        std::cerr << "The requested precision or physics mode does not match this solver build. "
-                  << "Rebuild MEPGL with the corresponding CMake options.\n";
+    if (requested_double_precision != compiled_double_precision) {
+        std::cerr << "The requested precision does not match this solver build. "
+                  << "Use the matching mepgl-solver-f32/mepgl-solver-f64 executable.\n";
         return 2;
     }
     
@@ -536,7 +512,7 @@ int main(int argc, const char *argv[]){
         return 2;
     }
     checkCudaErrors(cudaSetDevice(device_number));
-    configureRuntime(N_value, dx_value);
+    configureRuntime(N_value, dx_value, requested_multicomponent, requested_thin_film);
     cudaDeviceProp deviceProp;
     checkCudaErrors(cudaGetDeviceProperties(&deviceProp, device_number));
 
@@ -657,10 +633,10 @@ int main(int argc, const char *argv[]){
     
     // Load input data
     printf("Loading input data...  ");
-    loadInput(simulation_name, F, N, r, comp_domain, sc_domain, 
+    loadInput(simulation_name, F, N, r, comp_domain, sc_domain,
                a_1, b_1, m_xx_1, m_yy_1, a_2, b_2, m_xx_2, m_yy_2, h,
                q_1, q_2, eta, gamma, delta,
-               psi_1, psi_2, a);
+               psi_1, psi_2, a, requested_multicomponent);
     printf("done.\n\n");
 
     // Move loaded data to device
@@ -672,12 +648,12 @@ int main(int argc, const char *argv[]){
     checkCudaErrors(cudaMemcpy(dev_m_xx_1, m_xx_1, N*N*sizeof(real), cudaMemcpyHostToDevice));
     checkCudaErrors(cudaMemcpy(dev_m_yy_1, m_yy_1, N*N*sizeof(real), cudaMemcpyHostToDevice));
 
-    #ifdef MULTICOMPONENT
+    if (requested_multicomponent) {
     checkCudaErrors(cudaMemcpy(dev_a_2, a_2, N*N*sizeof(real), cudaMemcpyHostToDevice));
     checkCudaErrors(cudaMemcpy(dev_b_2, b_2, N*N*sizeof(real), cudaMemcpyHostToDevice));
     checkCudaErrors(cudaMemcpy(dev_m_xx_2, m_xx_2, N*N*sizeof(real), cudaMemcpyHostToDevice));
     checkCudaErrors(cudaMemcpy(dev_m_yy_2, m_yy_2, N*N*sizeof(real), cudaMemcpyHostToDevice));
-    #endif
+    }
 
     checkCudaErrors(cudaMemcpy(dev_q_1, q_1, sizeof(real), cudaMemcpyHostToDevice));
     checkCudaErrors(cudaMemcpy(dev_q_2, q_2, sizeof(real), cudaMemcpyHostToDevice));
@@ -689,9 +665,9 @@ int main(int argc, const char *argv[]){
     checkCudaErrors(cudaMemcpy(dev_psi_1, psi_1, F*N*N*sizeof(real2), cudaMemcpyHostToDevice));
     checkCudaErrors(cudaMemcpy(dev_a, a, F*N*N*sizeof(real2), cudaMemcpyHostToDevice));
 
-    #ifdef MULTICOMPONENT
+    if (requested_multicomponent) {
     checkCudaErrors(cudaMemcpy(dev_psi_2, psi_2, F*N*N*sizeof(real2), cudaMemcpyHostToDevice));
-    #endif
+    }
     checkCudaErrors(cudaDeviceSynchronize());
 
     // Build NN Map
@@ -783,7 +759,7 @@ int main(int argc, const char *argv[]){
         dev_a, dev_psi_1, dev_psi_2,
         dev_b, dev_j_1, dev_j_2,
         fenergy, s, s_jb,
-        nlcg, mode);
+        nlcg, mode, requested_multicomponent);
     
     stop_flag = true;
 
@@ -796,14 +772,14 @@ int main(int argc, const char *argv[]){
     /********************************SAVE DATA AND FREE MEMORY**************************************************/
   
     if (F_out != F){
-        arcLength(N, F, s, dev_a, dev_psi_1, dev_psi_2);
+        arcLength(N, F, s, dev_a, dev_psi_1, dev_psi_2, requested_multicomponent);
         computeJB(F, dev_comp_nn_map, dev_sc_nn_map,
-            dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1, 
-            dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2, 
+            dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1,
+            dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2,
             dev_h, dev_q_1, dev_q_2,
             dev_a, dev_psi_1, dev_psi_2,
-            dev_b, dev_j_1, dev_j_2);    
-        arcLengthJB(N, F, s_jb, dev_b, dev_j_1, dev_j_2);
+            dev_b, dev_j_1, dev_j_2);
+        arcLengthJB(N, F, s_jb, dev_b, dev_j_1, dev_j_2, requested_multicomponent);
 
         // Realloc memory
         real2 *dev_a_new;
@@ -820,7 +796,7 @@ int main(int argc, const char *argv[]){
         checkCudaErrors(cudaMalloc(&dev_j_1_new,   F_out*N*N*sizeof(real2)));
         checkCudaErrors(cudaMalloc(&dev_j_2_new,   F_out*N*N*sizeof(real2)));
 
-        redistributeLinear(handle, N, F, S, dev_a, dev_psi_1, dev_psi_2, F_out, dev_a_new, dev_psi_1_new, dev_psi_2_new);
+        redistributeLinear(handle, N, F, S, dev_a, dev_psi_1, dev_psi_2, F_out, dev_a_new, dev_psi_1_new, dev_psi_2_new, requested_multicomponent);
 
         checkCudaErrors(cudaFree(dev_a));
         checkCudaErrors(cudaFree(dev_psi_1));
@@ -896,12 +872,12 @@ int main(int argc, const char *argv[]){
 
     // Save results
     printf("Saving results...  ");
-    saveOutput(simulation_name, F_out, N, r, comp_domain, sc_domain, 
+    saveOutput(simulation_name, F_out, N, r, comp_domain, sc_domain,
         a_1, b_1, m_xx_1, m_yy_1, a_2, b_2, m_xx_2, m_yy_2, h,
         q_1, q_2, eta, gamma, delta,
         psi_1, psi_2, a,
         j_1, j_2, b,
-        fenergy, s, s_jb);
+        fenergy, s, s_jb, requested_multicomponent);
     printf("done.\n");
 
     // Free GPU memory
