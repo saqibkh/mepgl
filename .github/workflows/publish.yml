@@ -30,4 +30,4 @@ jobs:
         run: >
           pixi publish --clean --path recipe/recipe.yaml
           --target-channel "https://prefix.dev/${{ inputs.channel }}"
-          --build-dir "$PIXI_PROJECT_ROOT/build/pixi-build"
+          --build-dir "${{ runner.temp }}/mepgl-pixi-build"
