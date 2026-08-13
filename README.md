@@ -12,26 +12,11 @@ initial paths.
 
 The free energy is
 
-$$
-F[\mathbf{A}, \psi_1, \psi_2]
-= \sum_{\alpha=1,2}
-\left[
-  \sum_{k=x,y} \frac{|D_k \psi_\alpha|^2}{2m_{\alpha,kk}}
-  + \frac{b_\alpha}{2}
-    \left(\frac{a_\alpha}{b_\alpha} + |\psi_\alpha|^2\right)^2
-\right]
-+ \frac{1}{2}(\nabla \times \mathbf{A} - \mathbf{H})^2
-+ V_{\mathrm{int}}(\psi_1, \psi_2),
-$$
+$$\begin{aligned} F[\mathbf{A}, \psi_1, \psi_2] ={}& \sum_{\alpha=1,2} \left[ \sum_{k=x,y} \frac{|D_k \psi_\alpha|^2}{2m_{\alpha,kk}} + \frac{b_\alpha}{2} \left(\frac{a_\alpha}{b_\alpha} + |\psi_\alpha|^2\right)^2 \right] \\ &+ \frac{1}{2}(\nabla \times \mathbf{A} - \mathbf{H})^2 + V_{\mathrm{int}}(\psi_1, \psi_2). \end{aligned}$$
 
 with linear Josephson, density, and biquadratic Josephson interactions,
 
-$$
-V_{\mathrm{int}}(\psi_1, \psi_2)
-= \frac{\eta}{2}(\psi_1\psi_2^* + \mathrm{c.c.})
-+ \frac{\gamma}{2}|\psi_1|^2|\psi_2|^2
-+ \frac{\delta}{4}\left([\psi_1\psi_2^*]^2 + \mathrm{c.c.}\right).
-$$
+$$\begin{aligned} V_{\mathrm{int}}(\psi_1, \psi_2) ={}& \frac{\eta}{2}(\psi_1\psi_2^* + \mathrm{c.c.}) + \frac{\gamma}{2}|\psi_1|^2|\psi_2|^2 \\ &+ \frac{\delta}{4}\left([\psi_1\psi_2^*]^2 + \mathrm{c.c.}\right). \end{aligned}$$
 
 ## Installation
 
