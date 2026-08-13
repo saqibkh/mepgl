@@ -1,5 +1,8 @@
 # MEPGL
 
+[![Test](https://github.com/maiani/mepgl/actions/workflows/test.yml/badge.svg)](https://github.com/maiani/mepgl/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 Gauged string method for the computation of minimum energy paths (MEP) in Ginzburg-Landau (GL) models for superconductors and superfluids.
 
 <img src="cover.gif" width="100%" />
@@ -16,15 +19,41 @@ Linear Josephson coupling, density coupling and biquadratic Josephson coupling a
 
 The code can also simulate thin films, where demagnetizing fields are ignored.
 
-## Getting Started
+## Installation
 
-### Prerequisites
+### From a published Conda package
 
-MEPGL currently supports Linux systems with an NVIDIA GPU and compatible
-driver. Install [Pixi](https://pixi.sh), then create the locked development and
-runtime environment with:
+Once a release has been published to the `mepgl` channel on
+[prefix.dev](https://prefix.dev/andmai/mepgl):
+
+Install into an existing environment:
 
 ```
+conda install -c https://prefix.dev/andmai/mepgl -c conda-forge mepgl
+```
+
+With [Pixi](https://pixi.sh), as a global tool:
+
+```
+pixi global install -c https://prefix.dev/andmai/mepgl -c conda-forge mepgl
+```
+
+Any of these installs the `mepgl` command together with a matching
+`mepgl-solver-f32`/`mepgl-solver-f64` and the CUDA runtime dependencies,
+without compiling anything locally. It still requires a Linux x86-64 host with
+an NVIDIA GPU and a driver reporting CUDA 12.0 or newer.
+
+### From source
+
+#### Prerequisites
+
+MEPGL currently supports Linux systems with an NVIDIA GPU and compatible
+driver. Clone the repository, install [Pixi](https://pixi.sh), then create the
+locked development and runtime environment with:
+
+```
+git clone https://github.com/maiani/mepgl.git
+cd mepgl
 pixi install
 ```
 
@@ -34,14 +63,12 @@ dependencies. The NVIDIA driver remains a host-system dependency. The
 deliberately narrow platform and solver scope for
 the first v3 package is recorded in [AGENTS.md](AGENTS.md).
 
-### Build the solver
+#### Build the solver
 
 Build the CUDA solver once before running simulations. Every build produces
 two executables, `mepgl-solver-f32` (single precision) and `mepgl-solver-f64`
 (double precision); the Python launcher picks the one matching a
-configuration's `double_precision` setting automatically. The default Pixi
-task targets compute capability 8.9, matching the development RTX 4060:
-
+configuration's `double_precision` setting automatically. 
 ```
 pixi run build
 ```
@@ -80,6 +107,8 @@ solvers into the selected executable directory, for example:
 ```
 pixi run cmake --install solver/build/cmake/release --prefix /target/prefix
 ```
+
+## Usage
 
 ### Write a configuration
 
@@ -142,7 +171,7 @@ output back to its input and continue the optimization.
 During source development, `python tools/rtanim.py` provides the legacy
 real-time energy plot.
 
-### Repository layout
+## Repository layout
 
 - `src/mepgl/` contains the installable Python package and CLI.
 - `solver/` contains the CUDA/C++ solver and CMake build.
@@ -151,7 +180,7 @@ real-time energy plot.
 - `tools/` contains repository-only parameter, data-editing, and visualization
   utilities.
 
-### Checks
+## Checks
 
 ```
 pixi run check
@@ -181,12 +210,7 @@ pixi run conda-package
 `build/packages`. `conda-package` writes the complete `linux-64` package,
 including the single- and double-precision CUDA solver executables built as
 multi-architecture binaries covering compute capabilities 7.5 through 9.0,
-under `build/conda`. It builds locally and does not upload anything. A local
-artifact can be installed with:
-
-```
-pixi global install --path build/conda/mepgl-3.0.0.dev0-*.conda
-```
+under `build/conda`. It builds locally and does not upload anything.
 
 `pixi run release-check` runs the source checks and rebuilds both distribution
 formats. GPU qualification remains a separate `pixi run gpu-check` gate so it
@@ -239,4 +263,4 @@ volume = {105},
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE.md](LICENSE.md) file for details
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details

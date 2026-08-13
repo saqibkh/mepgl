@@ -1,0 +1,30 @@
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "prefix.dev channel to publish to (owner/name)"
+        required: true
+        default: "andmai/mepgl"
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: prefix-dev/setup-pixi@v0.10.0
+        with:
+          pixi-version: latest
+          auth-host: prefix.dev
+          auth-token: ${{ secrets.PREFIX_API_KEY }}
+
+      - run: pixi run python-check
+      - run: pixi run test
+
+      - name: Publish the Conda package to prefix.dev
+        run: >
+          pixi publish --clean --path recipe/recipe.yaml
+          --target-channel "https://prefix.dev/${{ inputs.channel }}"
+          --build-dir "$PIXI_PROJECT_ROOT/build/pixi-build"

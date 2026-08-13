@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mepgl"
-version = "3.0.0.dev0"
+version = "3.0.0.dev1"
 description = "Minimum-energy paths in Ginzburg-Landau models"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -14,7 +14,6 @@ authors = [
   {name = "Andrea Maiani", email = "research@andreamaiani.com"},
 ]
 dependencies = [
-  "h5py",
   "matplotlib",
   "numba",
   "numpy",
@@ -52,7 +51,6 @@ cuda-version = "12.*"
 cuda-nvcc = "12.*"
 cuda-cudart-dev = "12.*"
 libcusparse-dev = "12.*"
-h5py = "*"
 matplotlib = "*"
 ninja = "*"
 numba = "*"
