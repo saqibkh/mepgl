@@ -9,7 +9,7 @@ double_precision = False
 
 # Reduced-size reproduction of the straight-edge vortex-entry path in Fig. 1
 # of Benfenati et al., Phys. Rev. B 101, 220505 (2020).
-simulation_name = "vortex_entry_kappa2_h060"
+simulation_name = "single_component_vortex_entry"
 
 # The string connects a vortex-free state to a state with one vortex at the
 # sample center. Intermediate frames move the vortex through the right edge.

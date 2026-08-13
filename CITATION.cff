@@ -3,10 +3,8 @@ message: "If you use this software, please cite it as below."
 authors:
   - family-names: "Maiani"
     given-names: "Andrea"
-    orcid: " https://orcid.org/0000-0001-8293-3194"
+    orcid: "https://orcid.org/0000-0001-8293-3194"
 title: "mepgl"
-version: 0.2.0
-date-released: 2021-12-01
 url: "https://github.com/maiani/mepgl"
 
 preferred-citation:
@@ -16,9 +14,9 @@ preferred-citation:
       given-names: "Andrea"
     - family-names: "Maiani"
       given-names: "Andrea"
-      orcid: " https://orcid.org/0000-0001-8293-3194"
+      orcid: "https://orcid.org/0000-0001-8293-3194"
     - family-names: "Rybakov"
-      given-names: " Filipp N."
+      given-names: "Filipp N."
     - family-names: "Babaev"
       given-names: "Egor"
   doi: "10.1103/PhysRevB.101.220505"

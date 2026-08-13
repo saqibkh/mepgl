@@ -48,5 +48,3 @@ fi
 echo "==> Building $build_type MEPGL solver (single- and double-precision)."
 cmake "${cmake_args[@]}"
 cmake --build "$build_dir" --parallel
-cp -f "$build_dir/mepgl-solver-f32" "$script_dir/mepgl-solver-f32"
-cp -f "$build_dir/mepgl-solver-f64" "$script_dir/mepgl-solver-f64"

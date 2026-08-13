@@ -75,12 +75,12 @@ def test_resolver_reports_the_missing_variant_name(tmp_path: Path) -> None:
 def test_matching_solver_build_is_accepted() -> None:
     validate_solver_build(
         {
-            "version": "3.0.0.dev0",
+            "version": "1.2.3",
             "precision": "single",
             "cuda_architectures": "89",
         },
         double_precision=False,
-        expected_version="3.0.0.dev0",
+        expected_version="1.2.3",
     )
 
 
@@ -88,9 +88,9 @@ def test_incompatible_solver_build_is_rejected() -> None:
     with pytest.raises(SolverCompatibilityError, match="precision='single'"):
         validate_solver_build(
             {
-                "version": "3.0.0.dev0",
+                "version": "1.2.3",
                 "precision": "single",
             },
             double_precision=True,
-            expected_version="3.0.0.dev0",
+            expected_version="1.2.3",
         )

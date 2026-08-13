@@ -1,5 +1,5 @@
 figure.figsize      : 3.375, 2
-figure.dpi          : 1000
+figure.dpi          : 150
 
 mathtext.fontset    : stix
 font.family         : STIXGeneral
@@ -40,3 +40,4 @@ ytick.minor.visible: False
 
 savefig.bbox : tight
 savefig.pad_inches : 0.05
+savefig.dpi : 300

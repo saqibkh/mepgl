@@ -2,11 +2,9 @@ name: Publish
 
 on:
   workflow_dispatch:
-    inputs:
-      channel:
-        description: "prefix.dev channel to publish to (owner/name)"
-        required: true
-        default: "andmai/mepgl"
+  push:
+    tags:
+      - "v*"
 
 permissions:
   contents: read
@@ -23,11 +21,16 @@ jobs:
           auth-host: prefix.dev
           auth-token: ${{ secrets.PREFIX_API_KEY }}
 
-      - run: pixi run python-check
-      - run: pixi run test
+      - name: Check tag matches package version
+        if: github.event_name == 'push'
+        run: test "${GITHUB_REF_NAME#v}" = "$(pixi workspace version get)"
 
-      - name: Publish the Conda package to prefix.dev
+      - name: Build and test the Conda package
+        run: pixi run conda-package
+
+      - name: Upload the Conda package to prefix.dev
         run: >
-          pixi publish --clean --path recipe/recipe.yaml
-          --target-channel "https://prefix.dev/${{ inputs.channel }}"
-          --build-dir "${{ runner.temp }}/mepgl-pixi-build"
+          pixi upload prefix
+          --channel "andmai/science"
+          --skip-existing
+          build/conda/*.conda

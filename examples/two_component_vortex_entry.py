@@ -10,7 +10,7 @@ dev_number = 0
 double_precision = False
 
 # Name of the simulation
-simulation_name = "skyrmion_H_d0.3_h060"
+simulation_name = "two_component_vortex_entry"
 
 # Number of computational frames per stage
 F = np.array([61])

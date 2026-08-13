@@ -13,7 +13,13 @@ from matplotlib import pyplot as plt
 from tqdm import tqdm
 
 from .gl_utils import compute_winding
-from .plot_utils import gl_plot, mgl_plot, pseudospin_plot
+from .plot_utils import (
+    plot_path_parameterization,
+    plot_path_summary,
+    plot_single_component_frame,
+    plot_two_component_frame,
+    pseudospin_plot,
+)
 
 ############ SETTINGS #############################
 
@@ -129,9 +135,7 @@ if multicomponent:
     psi_theta_2 = np.arctan2(v_2, u_2)    
     psi_theta_12 = psi_theta_1 - psi_theta_2
 
-phi = np.zeros(F)
-for n in range(F):
-    phi[n] = np.sum(b[n])*dx*dx
+phi = np.sum(b, axis=(1, 2)) * dx**2
 
 # Winding number
 
@@ -141,13 +145,20 @@ if multicomponent:
 else:
     w_2 = None
 
+if np.isclose(q[0], 0.0):
+    raise ValueError("cannot normalize magnetic flux when q_1 is zero")
+phi_0 = 2 * np.pi / abs(q[0])
+phi_over_phi_0 = phi / phi_0
+
 # Saving data
 np.savez(simulation_dir + f"{simulation_name}.npz", fenergy=fenergy,
                                                     s_gd=s_gd,
                                                     s_ph=s_ph,
                                                     w_1 = w_1,
                                                     w_2 = w_2, 
-                                                    phi = phi)
+                                                    phi = phi,
+                                                    phi_0 = phi_0,
+                                                    phi_over_phi_0 = phi_over_phi_0)
 
 print(" done.")
 ############################ PLOTS  ############################################
@@ -176,55 +187,19 @@ os.makedirs(plot_dir, exist_ok = True)
 ## plt.title(r"$||g||^2$")
 ## plt.savefig(plot_dir+"g_norm2.pdf")
 
-# Final free energy 
-fig, ax = plt.subplots()
-ax.set_xlabel('Arc Length')
-ax.set_ylabel('Free energy')
-ax.scatter(s_gd, fenergy, color='C0', alpha=0.3)
-ax.plot(s_gd, fenergy, color='C0', label = r"$s^{gd}$")
-ax.scatter(s_ph, fenergy, color='C3', alpha=0.3)
-ax.plot(s_ph, fenergy, color='C3', label = r"$s^{ph}$")
-deltaFn = np.max(fenergy-fenergy[0])
-deltaFe = np.max(fenergy-fenergy[-1])
-ax.set_title(rf"$\Delta F_n =${deltaFn:.6}     $\Delta F_e =${deltaFe:.6}")
-ax.legend()
-ax.grid()
-fig.savefig(plot_dir+"fenergy.pdf", bbox_inches="tight")
-plt.close()
+winding_values = [w_1, w_2] if multicomponent else [w_1]
+fig, _ = plot_path_summary(s_ph, fenergy, winding_values, phi_over_phi_0)
+fig.savefig(plot_dir + "path_summary.pdf")
+plt.close(fig)
 
+fig, _ = plot_path_parameterization(s_gd, s_ph)
+fig.savefig(plot_dir + "path_parameterization.pdf")
+plt.close(fig)
 
-s = s_ph
-
-# F and N
-fig, ax = plt.subplots()
-ax.set_xlabel(r'$s$')
-ax.set_ylabel(r'$F$')
-ax.plot(s, fenergy, '-C3', linewidth=1, label=r"$F$")
-
-ax2 = ax.twinx()
-ax2.set_ylabel(r'$N$')
-ax2.plot(s, w_1, '-', linewidth=0.6, label=r"$N_1$")
-if multicomponent:
-    ax2.plot(s, w_2, '-C2', linewidth=0.6, label=r"$N_2$")
-
-fig.legend(loc="upper right", bbox_to_anchor=(1,1), bbox_transform=ax.transAxes)
-fig.tight_layout()
-fig.savefig(plot_dir+"fenergy-N.pdf")
-plt.close()
-
-# Phi and N
-fig, ax = plt.subplots()
-ax.set_xlabel(r'$s$')
-ax.set_ylabel(r'$N$')
-ax.plot(s, w_1, '.-', label=r"$N_1$")
-if multicomponent:
-    ax.plot(s, w_2, '.-', label=r"$N_2$")
-ax2 = ax.twinx()
-ax2.set_ylabel(r'$\Phi$')
-ax2.plot(s, phi, '.-C3')
-fig.tight_layout()
-fig.savefig(plot_dir+"Phi-N.pdf")
-plt.close()
+for legacy_name in ("fenergy.pdf", "fenergy-N.pdf", "Phi-N.pdf"):
+    legacy_path = plot_dir + legacy_name
+    if os.path.exists(legacy_path):
+        os.remove(legacy_path)
 
 
 # Plotting fields
@@ -277,18 +252,20 @@ for n in tqdm(range(F)):
 
     if multicomponent:
         if mgl_plt:
-            fig = mgl_plot(n, x, y, fenergy, s_ph, psi_abs_1, psi_theta_1, j_x_1, j_y_1, psi_abs_2, psi_theta_2, j_x_2, j_y_2, b)
-            fig.savefig(plot_dir + f"all/{str_n}.png", dpi=1000)
+            fig = plot_two_component_frame(
+                n, x, y, fenergy, s_ph, psi_abs_1, psi_abs_2, psi_theta_12, b
+            )
+            fig.savefig(plot_dir + f"all/{str_n}.png")
             plt.close(fig)
 
         if pseudospin_plt:
             fig, ax = pseudospin_plot(x, y, psi_abs_1[n], psi_abs_2[n], psi_theta_12[n])
-            fig.savefig(plot_dir + f"pseudospin/{str_n}.png", dpi=1000)
+            fig.savefig(plot_dir + f"pseudospin/{str_n}.png")
             plt.close(fig)
 
     else:
-        fig = gl_plot(n, x, y, fenergy, s_ph, psi_abs_1, psi_theta_1, j_x_1, j_y_1, b)
-        fig.savefig(plot_dir + f"all/{str_n}.png", dpi=1000)
+        fig = plot_single_component_frame(n, x, y, fenergy, s_ph, psi_abs_1, b)
+        fig.savefig(plot_dir + f"all/{str_n}.png")
         plt.close(fig)
 
         # complex_plot(x, y, psi_abs_2[n]*sc_mask, psi_theta_2[n]*sc_mask)

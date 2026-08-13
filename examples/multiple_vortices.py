@@ -10,7 +10,7 @@ double_precision = False
 # Single-component path with two independent vortices entering from opposite
 # edges, illustrating `StringBuilder.add_vortex` called more than once for
 # the same component. The final frame holds a two-vortex state instead of
-# the single-vortex endpoint used by single_component.py.
+# the single-vortex endpoint used by single_component_vortex_entry.py.
 simulation_name = "two_vortex_entry"
 
 F = np.array([41])
@@ -46,7 +46,8 @@ comp_domain, sc_domain = builder.get_domain_matrices()
 
 ########################## Superconductive parameters definition
 
-# Same conversion as single_component.py: paper's kappa maps to m = kappa^2/4,
+# Same conversion as single_component_vortex_entry.py: the paper's kappa maps
+# to m = kappa^2/4,
 # q = -kappa/2, with a=-1, b=1, and h measured in units of H_c.
 kappa = 2.0
 q_1 = -kappa / 2

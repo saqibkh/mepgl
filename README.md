@@ -3,262 +3,161 @@
 [![Test](https://github.com/maiani/mepgl/actions/workflows/test.yml/badge.svg)](https://github.com/maiani/mepgl/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Gauged string method for the computation of minimum energy paths (MEP) in Ginzburg-Landau (GL) models for superconductors and superfluids.
+MEPGL computes minimum-energy paths in two-dimensional Ginzburg–Landau models
+using the gauged string method. It supports arbitrary sample geometries,
+anisotropic condensates, single- and two-component models, and user-defined
+initial paths.
 
-<img src="cover.gif" width="100%" />
+![Vortex-entry minimum-energy path](cover.gif)
 
-This code is able to compute minimum energy paths of system described by the free energy
+The free energy is
 
-<img src="https://render.githubusercontent.com/render/math?math=F[\mathbf{A}, \psi_1, \psi_2] = \sum_{\alpha=1,2} [ \sum_{k=x,y} \frac{|D_{k} \psi_\alpha|^2}{2 m_{\alpha,kk}} %2B \frac{b_\alpha}{2} ( \frac{a_\alpha}{b_\alpha} %2B |\psi_\alpha|^2)^2] %2B \frac{1}{2}(\nabla \times \mathbf{A} - \mathbf{H})^2 %2B V_{\mathrm{int}}(\psi_1, \psi_2)\,.">
+$$
+F[\mathbf{A}, \psi_1, \psi_2]
+= \sum_{\alpha=1,2}
+\left[
+  \sum_{k=x,y} \frac{|D_k \psi_\alpha|^2}{2m_{\alpha,kk}}
+  + \frac{b_\alpha}{2}
+    \left(\frac{a_\alpha}{b_\alpha} + |\psi_\alpha|^2\right)^2
+\right]
++ \frac{1}{2}(\nabla \times \mathbf{A} - \mathbf{H})^2
++ V_{\mathrm{int}}(\psi_1, \psi_2),
+$$
 
-It is possible to simulate any 2D geometry with an arbitrary initial guess. Both single component system, i.e conventional superconductors, and unconventional multicomponent systems can be simulated. This includes anisotropic materials and systems featuring condensates with different charges. 
+with linear Josephson, density, and biquadratic Josephson interactions,
 
-Linear Josephson coupling, density coupling and biquadratic Josephson coupling are implemented in the direct interaction term:
-
-<img src="https://render.githubusercontent.com/render/math?math=V_{\mathrm{int}}(\psi_1, \psi_2) = \frac{\eta}{2}(\psi_1 \psi_2^* %2B \mathrm{c.c.}) %2B \frac{\gamma}{2} |\psi_1|^2 |\psi_2|^2 %2B \frac{\delta}{4} ([ \psi_1 \psi_2^* ]^2 %2B \mathrm{c.c.})\,.">
-
-The code can also simulate thin films, where demagnetizing fields are ignored.
+$$
+V_{\mathrm{int}}(\psi_1, \psi_2)
+= \frac{\eta}{2}(\psi_1\psi_2^* + \mathrm{c.c.})
++ \frac{\gamma}{2}|\psi_1|^2|\psi_2|^2
++ \frac{\delta}{4}\left([\psi_1\psi_2^*]^2 + \mathrm{c.c.}\right).
+$$
 
 ## Installation
 
-### From a published Conda package
+The complete package is distributed through the
+[`andmai/science`](https://prefix.dev/channels/andmai/science) prefix.dev
+channel. Create an isolated Pixi project and add MEPGL:
 
-Once a release has been published to the `mepgl` channel on
-[prefix.dev](https://prefix.dev/andmai/mepgl):
-
-Install into an existing environment:
-
-```
-conda install -c https://prefix.dev/andmai/mepgl -c conda-forge mepgl
-```
-
-With [Pixi](https://pixi.sh), as a global tool:
-
-```
-pixi global install -c https://prefix.dev/andmai/mepgl -c conda-forge mepgl
+```console
+mkdir mepgl-project
+cd mepgl-project
+pixi init
+pixi add --channel https://prefix.dev/andmai/science --channel conda-forge mepgl
+pixi run mepgl --version
 ```
 
-Any of these installs the `mepgl` command together with a matching
-`mepgl-solver-f32`/`mepgl-solver-f64` and the CUDA runtime dependencies,
-without compiling anything locally. It still requires a Linux x86-64 host with
-an NVIDIA GPU and a driver reporting CUDA 12.0 or newer.
+For an existing Conda-compatible environment:
 
-### From source
-
-#### Prerequisites
-
-MEPGL currently supports Linux systems with an NVIDIA GPU and compatible
-driver. Clone the repository, install [Pixi](https://pixi.sh), then create the
-locked development and runtime environment with:
-
-```
-git clone https://github.com/maiani/mepgl.git
-cd mepgl
-pixi install
+```console
+conda install -c https://prefix.dev/andmai/science -c conda-forge mepgl
 ```
 
-Pixi provides Python, a CUDA 12.x compiler and runtime libraries (12.8 in the
-locked environment), CMake, Boost, Zlib, and the scientific Python
-dependencies. The NVIDIA driver remains a host-system dependency.
+The package includes the Python command, both native solver executables, and
+their CUDA runtime dependencies. It does not install an NVIDIA driver or
+compile code during a simulation.
 
-#### Build the solver
-
-Build the CUDA solver once before running simulations. Every build produces
-two executables, `mepgl-solver-f32` (single precision) and `mepgl-solver-f64`
-(double precision); the Python launcher picks the one matching a
-configuration's `double_precision` setting automatically. 
-```
-pixi run build
-```
-
-For another GPU, invoke the build script inside the environment and supply its
-compute capability, for example:
-
-```
-pixi run -e default bash solver/build.sh --cuda-architectures 75
-```
-
-Without `--cuda-architectures`, the build script produces a multi-architecture
-fat binary instead: real code for compute capabilities 7.5, 8.0, 8.6, 8.9, and
-9.0, plus PTX fallback compiled from 7.5 for newer architectures. This is what
-the Conda package ships. `solver/build.sh --debug` produces a CUDA debug build.
-
-Precision is the only physics property fixed by which executable you invoke.
-Component count (single- or multi-condensate) and thin-film/magnetic-self-field
-selection are runtime choices: every build accepts `--multicomponent` and
-`--thin-film`, and the Python launcher passes them automatically from
-`config.py`. Grid size, grid spacing, relaxation steps, and CUDA device
-selection are also runtime parameters and never require recompilation.
-
-Inspect a compiled solver's contract without initializing CUDA:
-
-```
-solver/mepgl-solver-f32 --version
-solver/mepgl-solver-f32 --build-info
-```
-
-The latter reports JSON containing the version, precision, and compiled CUDA
-architectures — the properties fixed at build time. The Python launcher checks
-these values before starting a simulation. CMake packages install both
-solvers into the selected executable directory, for example:
-
-```
-pixi run cmake --install solver/build/cmake/release --prefix /target/prefix
-```
+MEPGL currently targets Linux x86-64 with an NVIDIA GPU and a driver compatible
+with CUDA 12. The initial support target is single precision on compute
+capability 8.9; double precision, thin-film mode, and the other architectures
+included in the package remain experimental.
 
 ## Usage
 
-### Write a configuration
+A simulation is defined by a Python configuration file. The repository
+contains focused examples for:
 
-A configuration file provides the physical parameters and builds the initial
-path. The default configuration is `examples/default.py`, with additional
-configurations in the `examples` directory.
+- single-component vortex entry;
+- two-component vortex entry;
+- multiple vortices;
+- multistep relaxation; and
+- thin-film mode.
 
-### Run the program
+Run the smaller single-component example from a repository checkout:
 
-Run the default configuration with the installed command:
-
-```
-mepgl run examples/default.py
-```
-
-The command selects the `mepgl-solver-f32` or `mepgl-solver-f64` executable
-from the active environment based on the configuration's `double_precision`
-setting, and does not compile on each run. An alternate solver can be supplied
-explicitly:
-
-```
-mepgl run examples/default.py --solver /path/to/mepgl-solver-f32
+```console
+mepgl run examples/single_component_vortex_entry.py
 ```
 
-The single-component example is a reduced-size reproduction of the straight-
-edge entry path in Fig. 1 of Benfenati et al. (2020): `kappa = 2`,
-`H = 0.6 H_c`, a Meissner initial state, and a centered one-vortex final state.
-It uses the same solver executable as any other configuration, since component
-count is a runtime choice:
+MEPGL selects `mepgl-solver-f32` or `mepgl-solver-f64` from the active
+environment according to the configuration's `double_precision` value. Use
+`--solver PATH` only to select a specific compatible executable.
 
-```
-pixi run mepgl run examples/single_component.py --solver solver/mepgl-solver-f32
-```
+Each run is stored in `simulations/<simulation_name>/`. By default, completed
+frames are post-processed immediately into numerical data and plots, including
+`path_summary.pdf`, `path_parameterization.pdf`, and one field image per path
+frame. To choose another working directory or post-process existing output:
 
-Simulation output is written under `./simulations` by default. Use `--workdir`
-to select another working directory, and process an existing simulation with:
-
-```
-mepgl run examples/default.py --workdir /path/to/project
-mepgl post simulation-name --workdir /path/to/project
+```console
+mepgl run examples/single_component_vortex_entry.py --workdir /path/to/project
+mepgl post single_component_vortex_entry --workdir /path/to/project
 ```
 
-During source development, `pixi run run` invokes the same entry point from the
-editable Pixi environment with `examples/default.py` and the locally built
-solver. The `MEPGL_SOLVER` environment variable is also supported.
+Useful run options are:
 
-If you want to skip the generation of the initial guess: `mepgl run CONFIG --no-init` or `mepgl run CONFIG -ni`.
-If you want to reload the output of the simulation and continue the optimization: `mepgl run CONFIG --reload-continue` or `mepgl run CONFIG -rc`.
+- `--no-init` (`-ni`) to reuse existing input data;
+- `--reload-continue` (`-rc`) to continue from the previous output; and
+- `--no-post` to skip automatic post-processing.
 
-Runtime commands (press the key and then Enter):
-- `+` and `-` change the number of relaxation steps.
-- `q` stops the simulation and saves the results.
-- `C` switch on and off NLCG.
+Use `mepgl run --help` and `mepgl post --help` for the complete command-line
+reference.
 
-The results of the simulation can be found in the `./simulations` folder under a directory with the name of the simulation.
+## Development
 
-Use `mepgl run CONFIG --reload-continue` to copy a simulation's previous
-output back to its input and continue the optimization.
+Install the locked development environment and build the local CUDA solver:
 
-During source development, `python tools/rtanim.py` provides the legacy
-real-time energy plot.
-
-## Repository layout
-
-- `src/mepgl/` contains the installable Python package and CLI.
-- `solver/` contains the CUDA/C++ solver and CMake build.
-- `examples/` contains simulation configurations.
-- `tests/` contains Python and GPU qualification tests.
-- `tools/` contains repository-only parameter, data-editing, and visualization
-  utilities.
-
-## Checks
-
+```console
+git clone https://github.com/maiani/mepgl.git
+cd mepgl
+pixi install
+pixi run build
+pixi run run
 ```
+
+`pixi run build` creates single- and double-precision executables under
+`solver/build/cmake/release/`. It does not copy duplicate binaries into the
+source directory.
+
+The main checks are:
+
+```console
 pixi run check
 pixi run gpu-check
 ```
 
-`check` compiles the Python sources and CUDA solver. `gpu-check` additionally
-runs, post-processes, and validates a deterministic 17×17, three-frame
-simulation. The latter requires access to an NVIDIA GPU.
+`check` compile-checks Python, runs pytest, and builds the solver for compute
+capability 8.9. `gpu-check` runs and validates the small GPU smoke simulation.
 
-`tools/verify_runtime_physics_dispatch.py` is a one-time regression check for
-the runtime physics-dispatch refactor: it builds the pre-refactor, per-variant
-solver from git history alongside the current `mepgl-solver-f32`, runs the
-smoke case through both across all four multicomponent x thin-film
-combinations, and compares saved output numerically. Run it with
-`pixi run python tools/verify_runtime_physics_dispatch.py` on a machine with a
-working GPU.
+Distribution artifacts are built locally with:
 
-Distribution artifacts are built with:
-
-```
+```console
 pixi run python-package
 pixi run conda-package
 ```
 
-`python-package` writes the Python-only wheel and source archive under
-`build/packages`. `conda-package` writes the complete `linux-64` package,
-including the single- and double-precision CUDA solver executables built as
-multi-architecture binaries covering compute capabilities 7.5 through 9.0,
-under `build/conda`. It builds locally and does not upload anything.
+The wheel and source distribution are written to `build/packages/`; the
+complete Conda package is written to `build/conda/`. The Python wheel contains
+only the frontend and therefore requires compatible solver executables from
+another source. None of these tasks publishes an artifact.
 
-`pixi run release-check` runs the source checks and rebuilds both distribution
-formats. GPU qualification remains a separate `pixi run gpu-check` gate so it
-can be run on the supported hardware after installing the release candidate.
+`pixi run release-check` runs the Python checks and builds both package formats.
+GPU qualification remains the separate `pixi run gpu-check` gate.
 
-## References
-This code has been used for the following papers:
+## Citation
 
-* \[1\] Benfenati A., Maiani A., Rybakov F. N., Bababev E. - *Vortex nucleation barrier revisited* - https://arxiv.org/abs/1911.09513
-* \[2\] Maiani A., Benfenati A., Bababev E. - *Vortex nucleation barriers and stable fractional vortices near boundaries in multicomponent superconductors* - https://arxiv.org/abs/2111.01061
+Please cite the repository and the relevant method paper:
 
-If you use this code, please cite the repository and the methods described in 
-```
-@article{Benfenati_PRB_2020,
-author = {Benfenati, Andrea and Maiani, Andrea and Rybakov, Filipp N. and Babaev, Egor},
-doi = {10.1103/PhysRevB.101.220505},
-issn = {24699969},
-journal = {Physical Review B},
-month = {jun},
-number = {22},
-pages = {220505},
-title = {{Vortex nucleation barrier in superconductors beyond the Bean-Livingston approximation: A numerical approach for the sphaleron problem in a gauge theory}},
-url = {http://arxiv.org/abs/1911.09513 https://link.aps.org/doi/10.1103/PhysRevB.101.220505},
-volume = {101},
-year = {2020}
-}
-```
-and, for the multicomponent version, in 
-```
-@article{Maiani_PRB_2022, 
-year = {2022}, 
-title = {{Vortex nucleation barriers and stable fractional vortices near boundaries in multicomponent superconductors}}, 
-author = {Maiani, Andrea and Benfenati, Andrea and Babaev, Egor}, 
-journal = {Physical Review B}, 
-issn = {2469-9950}, 
-doi = {10.1103/PhysRevB.105.224507}, 
-pages = {224507}, 
-number = {22}, 
-volume = {105}, 
-}
-```
+- A. Benfenati, A. Maiani, F. N. Rybakov, and E. Babaev,
+  [*Vortex nucleation barrier in superconductors beyond the Bean-Livingston
+  approximation*](https://doi.org/10.1103/PhysRevB.101.220505), Physical Review
+  B **101**, 220505 (2020).
+- A. Maiani, A. Benfenati, and E. Babaev,
+  [*Vortex nucleation barriers and stable fractional vortices near boundaries
+  in multicomponent superconductors*](https://doi.org/10.1103/PhysRevB.105.224507),
+  Physical Review B **105**, 224507 (2022).
 
-## Built With
-
-* [cnpy](https://github.com/rogersce/cnpy) - Library used to save the data in Numpy format
-
-## Authors
-
-* **Andrea Maiani** <research@andreamaiani.com> - [maiani](https://github.com/maiani)
+Machine-readable citation metadata is available in [CITATION.cff](CITATION.cff).
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details
+MEPGL is released under the [MIT License](LICENSE).

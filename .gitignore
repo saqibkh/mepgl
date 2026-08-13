@@ -17,7 +17,3 @@ __pycache__/
 build/
 simulations/
 output/
-
-# Files
-solver/mepgl-solver-f32
-solver/mepgl-solver-f64

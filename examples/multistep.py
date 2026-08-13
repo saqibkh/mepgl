@@ -8,7 +8,7 @@ dev_number = 0
 double_precision = False
 
 # Same single-component, straight-edge vortex-entry setup as
-# single_component.py, but split into two stages to demonstrate a multistage
+# single_component_vortex_entry.py, but split into two stages to demonstrate a multistage
 # simulation. `F`, `iterations`, and `modes` all carry one entry per stage:
 # `mepgl run` executes them in order, feeding each stage's output frames back
 # in as the next stage's input.
@@ -17,7 +17,7 @@ simulation_name = "multistep_vortex_entry"
 # Stage 0 ("M"): relax only the vector potential against the fixed initial
 # order parameter, settling the electromagnetic field before the path moves.
 # Stage 1 ("L"): relax the full path with linear-spline frame redistribution,
-# same as single_component.py. Frame count is unchanged across the boundary.
+# same as single_component_vortex_entry.py. Frame count is unchanged across the boundary.
 F = np.array([41, 41])
 iterations = np.array([15, 150])
 modes = np.array(["M", "L"])
@@ -51,7 +51,8 @@ comp_domain, sc_domain = builder.get_domain_matrices()
 
 ########################## Superconductive parameters definition
 
-# Same conversion as single_component.py: paper's kappa maps to m = kappa^2/4,
+# Same conversion as single_component_vortex_entry.py: the paper's kappa maps
+# to m = kappa^2/4,
 # q = -kappa/2, with a=-1, b=1, and h measured in units of H_c.
 kappa = 2.0
 q_1 = -kappa / 2

@@ -8,7 +8,7 @@ dev_number = 0
 double_precision = False
 
 # Same single-component, straight-edge vortex-entry setup as
-# single_component.py, but with `thin_film = True`. In thin-film mode the
+# single_component_vortex_entry.py, but with `thin_film = True`. In thin-film mode the
 # solver neglects the magnetic self-field: the vector potential is held fixed
 # at its initial value (the externally applied field) instead of being
 # relaxed alongside the order parameter, approximating a film much thinner
@@ -48,7 +48,8 @@ comp_domain, sc_domain = builder.get_domain_matrices()
 
 ########################## Superconductive parameters definition
 
-# Same conversion as single_component.py: paper's kappa maps to m = kappa^2/4,
+# Same conversion as single_component_vortex_entry.py: the paper's kappa maps
+# to m = kappa^2/4,
 # q = -kappa/2, with a=-1, b=1, and h measured in units of H_c.
 kappa = 2.0
 q_1 = -kappa / 2

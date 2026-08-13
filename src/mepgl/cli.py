@@ -74,7 +74,14 @@ def _resolve_solver(requested: str | None, *, double_precision: bool = False) ->
         if installed:
             candidates.append(installed)
         candidates.append(
-            str(Path(__file__).resolve().parents[2] / "solver" / variant)
+            str(
+                Path(__file__).resolve().parents[2]
+                / "solver"
+                / "build"
+                / "cmake"
+                / "release"
+                / variant
+            )
         )
 
     for candidate in candidates:
