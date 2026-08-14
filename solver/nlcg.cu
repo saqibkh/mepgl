@@ -1399,13 +1399,14 @@ void polynomialExpansion(int* comp_nn_map, int* sc_nn_map,
 __global__
 void updateFields(real2 *a, real2 *psi_1, real2 *psi_2,
                   real2 *a_d, real2 *psi_1_d, real2 *psi_2_d,
-                  real *alpha){
+                  real *alpha, int F, bool fixed_endpoints){
 
     // Update all the field moving in the computed direction with computed step 
 
     int idx =  blockDim.x*blockIdx.x + threadIdx.x;
     
-    if(idx >= N*N){
+    if(idx >= N*N ||
+       (fixed_endpoints && (blockIdx.y == 0 || blockIdx.y == F - 1))){
         return;
     }
 
@@ -1499,7 +1500,8 @@ void nlcgSteps(
                 real* dev_g_norm2_density, real* dev_g_delta_g_density,
                 real *&g_norm2, real *&g_norm2_old, real *g_delta_g, real *alpha,
                 real *dev_fenergy_density, real4 *dev_poly_coeff_density, real *fenergy, real4 *poly_coeff,
-                bool nlcg = true, bool maxwell_solver = false
+                bool nlcg = true, bool maxwell_solver = false,
+                bool fixed_endpoints = false
                 ){
 
     for(int k = 0; k < iter_n; k++){
@@ -1605,7 +1607,8 @@ void nlcgSteps(
         
         // Update step
         updateFields <<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>( dev_a, dev_psi_1, dev_psi_2, 
-                                                                dev_a_d, dev_psi_1_d, dev_psi_2_d, alpha);  
+                                                                dev_a_d, dev_psi_1_d, dev_psi_2_d,
+                                                                alpha, F, fixed_endpoints);
         checkCudaErrors(cudaDeviceSynchronize());         
     }
 

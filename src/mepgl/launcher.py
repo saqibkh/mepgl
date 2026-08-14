@@ -5,9 +5,9 @@ Initializing code for mepgl.
 import importlib.metadata
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 
 import numpy as np
 
@@ -54,13 +54,14 @@ def validate_solver_build(
     info,
     *,
     double_precision,
+    fixed_endpoints=False,
     expected_version=None,
 ):
-    """Reject a solver whose compiled precision differs from a simulation.
+    """Reject an incompatible solver or one missing a requested capability.
 
     Component count and thin-film selection are runtime choices the solver
-    accepts from every build, so only precision and version are build-time
-    compatibility properties.
+    accepts from every build. Precision and version are build compatibility
+    properties; optional native features are checked when requested.
     """
     expected = {
         "precision": "double" if double_precision else "single",
@@ -73,6 +74,8 @@ def validate_solver_build(
         for name, value in expected.items()
         if info.get(name) != value
     ]
+    if fixed_endpoints and "fixed-endpoints" not in info.get("features", []):
+        mismatches.append("missing required feature 'fixed-endpoints'")
     if mismatches:
         raise SolverCompatibilityError(
             "Incompatible mepgl-solver build: " + ", ".join(mismatches)
@@ -91,6 +94,7 @@ def launch_simulation(
     multicomponent,
     thin_film,
     double_precision,
+    fixed_endpoints,
     solver,
     workdir=".",
 ):
@@ -102,6 +106,7 @@ def launch_simulation(
     validate_solver_build(
         solver_info,
         double_precision=double_precision,
+        fixed_endpoints=fixed_endpoints,
         expected_version=_installed_version(),
     )
 
@@ -122,6 +127,8 @@ def launch_simulation(
         common_args.append("--thin-film")
     if double_precision:
         common_args.append("--double-precision")
+    if fixed_endpoints:
+        common_args.append("--fixed-endpoints")
 
     P = F.shape[0]
     for i in range(P - 1):

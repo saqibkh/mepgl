@@ -204,6 +204,15 @@ void generateNewFramesLinear(int N, int F, real *s, real2 *f, real F_new, real2 
 
     for(int n = 0; n < F_new ; n++){
 
+        if(n == 0){
+            f_new[idx] = f[idx];
+            continue;
+        }
+        if(n == F_new - 1){
+            f_new[idx + n*N*N] = f[idx + (F-1)*N*N];
+            continue;
+        }
+
          // New s point at wich we want to generate a new point
         real s_new = (real)n/(F_new - 1);
 
@@ -375,6 +384,15 @@ void generateNewFramesCubic(int N, int F, real *h, real *SigmaX, real *SigmaY, r
     real segment_end = h[1];
 
     for(int n = 0; n < F_new ; n++){
+
+        if(n == 0){
+            f_new[idx] = f[idx];
+            continue;
+        }
+        if(n == F_new - 1){
+            f_new[idx + n*N*N] = f[idx + (F-1)*N*N];
+            continue;
+        }
 
          // New s point at wich we want to generate a new point
         real s_new = (real)n/(F_new - 1);

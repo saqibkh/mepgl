@@ -84,6 +84,10 @@ Useful run options are:
 - `--reload-continue` (`-rc`) to continue from the previous output; and
 - `--no-post` to skip automatic post-processing.
 
+Set `fixed_endpoints = True` in a simulation configuration to keep the first
+and last path frames unchanged while relaxing and redistributing the interior
+frames. The default is `False`.
+
 Use `mepgl run --help` and `mepgl post --help` for the complete command-line
 reference.
 

@@ -3,12 +3,17 @@
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 from typer.testing import CliRunner
 
-from mepgl.cli import _resolve_solver, app
-from mepgl.launcher import SolverCompatibilityError, validate_solver_build
-
+import mepgl.launcher as launcher_module
+from mepgl.cli import _load_config, _resolve_solver, app
+from mepgl.launcher import (
+    SolverCompatibilityError,
+    launch_simulation,
+    validate_solver_build,
+)
 
 runner = CliRunner()
 ANSI_STYLE = re.compile(r"\x1b\[[0-9;]*m")
@@ -29,6 +34,12 @@ def test_run_help_describes_working_directory() -> None:
     help_text = ANSI_STYLE.sub("", result.stdout)
     assert "--workdir" in help_text
     assert "--solver" in help_text
+
+
+def test_existing_config_defaults_to_relaxed_endpoints() -> None:
+    config = _load_config(Path(__file__).with_name("gpu_smoke_config.py"))
+
+    assert config.fixed_endpoints is False
 
 
 def test_post_requires_a_simulation_name() -> None:
@@ -94,3 +105,64 @@ def test_incompatible_solver_build_is_rejected() -> None:
             double_precision=True,
             expected_version="1.2.3",
         )
+
+
+def test_solver_without_fixed_endpoint_support_is_rejected() -> None:
+    with pytest.raises(SolverCompatibilityError, match="fixed-endpoints"):
+        validate_solver_build(
+            {
+                "version": "1.2.3",
+                "precision": "single",
+            },
+            double_precision=False,
+            fixed_endpoints=True,
+            expected_version="1.2.3",
+        )
+
+
+@pytest.mark.parametrize(
+    ("fixed_endpoints", "flag_expected"),
+    [(False, False), (True, True)],
+)
+def test_launcher_forwards_fixed_endpoint_selection(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fixed_endpoints: bool,
+    flag_expected: bool,
+) -> None:
+    calls = []
+    monkeypatch.setattr(
+        launcher_module,
+        "get_solver_build_info",
+        lambda _solver: {
+            "version": "1.2.3",
+            "precision": "single",
+            "features": ["fixed-endpoints"],
+        },
+    )
+    monkeypatch.setattr(launcher_module, "_installed_version", lambda: "1.2.3")
+    monkeypatch.setattr(
+        launcher_module.subprocess,
+        "run",
+        lambda args, **kwargs: calls.append((args, kwargs)),
+    )
+
+    launch_simulation(
+        "fixed-endpoint-test",
+        np.array([3]),
+        np.array([1]),
+        np.array(["L"]),
+        N=17,
+        dx=0.25,
+        relaxation_steps=1,
+        device_number=0,
+        multicomponent=False,
+        thin_film=False,
+        double_precision=False,
+        fixed_endpoints=fixed_endpoints,
+        solver="mepgl-solver-f32",
+        workdir=tmp_path,
+    )
+
+    assert len(calls) == 1
+    assert ("--fixed-endpoints" in calls[0][0]) is flag_expected

@@ -52,7 +52,7 @@ void printBuildInfo(){
         << "{\"version\":\"" << MEPGL_VERSION
         << "\",\"precision\":\"" << precision
         << "\",\"cuda_architectures\":\"" << MEPGL_CUDA_ARCHITECTURES
-        << "\"}\n";
+        << "\",\"features\":[\"fixed-endpoints\"]}\n";
 }
 
 __host__
@@ -65,7 +65,8 @@ void loop( bool &stop_flag,
            real2* &dev_a, real2* &dev_psi_1, real2* &dev_psi_2,
            real* dev_b, real2 *dev_j_1, real2 *dev_j_2,
            real* fenergy, real *s, real *s_jb,
-           bool &nlcg, char &mode, bool multicomponent){
+           bool &nlcg, char &mode, bool multicomponent,
+           bool fixed_endpoints){
 
     // Stuff for linesearch
     real4 *poly_coeff = nullptr;
@@ -186,7 +187,7 @@ void loop( bool &stop_flag,
                 dev_g_norm2_density, dev_g_delta_g_density,
                 g_norm2, g_norm2_old, g_delta_g, alpha,
                 dev_fenergy_density, dev_poly_coeff_density, fenergy, poly_coeff,
-                nlcg, false
+                nlcg, false, fixed_endpoints
                 );
         } else if(mode=='M'){
 
@@ -204,7 +205,7 @@ void loop( bool &stop_flag,
                 dev_g_norm2_density, dev_g_delta_g_density,
                 g_norm2, g_norm2_old, g_delta_g, alpha,
                 dev_fenergy_density, dev_poly_coeff_density, fenergy, poly_coeff,
-                nlcg, true
+                nlcg, true, fixed_endpoints
                 );
         } else if(mode=='L'){
 
@@ -266,7 +267,7 @@ void loop( bool &stop_flag,
                 dev_g_norm2_density, dev_g_delta_g_density,
                 g_norm2, g_norm2_old, g_delta_g, alpha,
                 dev_fenergy_density, dev_poly_coeff_density, fenergy, poly_coeff,
-                nlcg, false
+                nlcg, false, fixed_endpoints
                 );
 
 
@@ -316,7 +317,7 @@ void loop( bool &stop_flag,
                 dev_g_norm2_density, dev_g_delta_g_density,
                 g_norm2, g_norm2_old, g_delta_g, alpha,
                 dev_fenergy_density, dev_poly_coeff_density, fenergy, poly_coeff,
-                nlcg, false
+                nlcg, false, fixed_endpoints
                 );
 
                 #endif
@@ -415,7 +416,7 @@ void parseArgs(int argc, const char *argv[], std::string &simname, char &mode,
                int &F, int &F_out, int &iterations, int &N_value,
                real &dx_value, int &relaxation_steps, int &device_number,
                bool &requested_multicomponent, bool &requested_thin_film,
-               bool &requested_double_precision){
+               bool &requested_double_precision, bool &requested_fixed_endpoints){
     try{
         po::options_description desc{"Options"};
         desc.add_options()
@@ -436,7 +437,9 @@ void parseArgs(int argc, const char *argv[], std::string &simname, char &mode,
             "Request a multicomponent solver")
         ("thin-film", po::bool_switch(&requested_thin_film), "Request a thin-film solver")
         ("double-precision", po::bool_switch(&requested_double_precision),
-            "Request a double-precision solver");
+            "Request a double-precision solver")
+        ("fixed-endpoints", po::bool_switch(&requested_fixed_endpoints),
+            "Keep the first and last path frames fixed");
 
         po::variables_map vm;
         po::store(parse_command_line(argc, argv, desc), vm);
@@ -475,12 +478,13 @@ int main(int argc, const char *argv[]){
     bool requested_multicomponent = false;
     bool requested_thin_film = false;
     bool requested_double_precision = false;
+    bool requested_fixed_endpoints = false;
 
     //Parse line arguments
     parseArgs(argc, argv, simulation_name, mode, F, F_out, iterations,
               N_value, dx_value, relaxation_steps, device_number,
               requested_multicomponent, requested_thin_film,
-              requested_double_precision);
+              requested_double_precision, requested_fixed_endpoints);
 
 #ifdef MEPGL_DOUBLE_PRECISION
     constexpr bool compiled_double_precision = true;
@@ -759,7 +763,7 @@ int main(int argc, const char *argv[]){
         dev_a, dev_psi_1, dev_psi_2,
         dev_b, dev_j_1, dev_j_2,
         fenergy, s, s_jb,
-        nlcg, mode, requested_multicomponent);
+        nlcg, mode, requested_multicomponent, requested_fixed_endpoints);
     
     stop_flag = true;
 

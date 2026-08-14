@@ -2,6 +2,15 @@
 
 All notable changes to MEPGL are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- Add an optional `fixed_endpoints` simulation setting and native
+  `--fixed-endpoints` flag that preserve the first and last path frames while
+  relaxing the interior of the string. Solver build metadata advertises the
+  capability so the frontend rejects an older incompatible native executable.
+
 ## [3.0] - 2026-08-14
 
 This development line is intended for MEPGL 3.0.

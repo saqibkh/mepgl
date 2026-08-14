@@ -50,7 +50,8 @@ __host__
                 real* dev_g_norm2_density, real* dev_g_delta_g_density,
                 real *&g_norm2, real *&g_norm2_old, real *g_delta_g, real *alpha,
                 real *dev_fenergy_density, real4 *dev_poly_coeff_density, real *fenergy, real4 *poly_coeff,
-                bool nlcg = true, bool maxwell_solver = false
+                bool nlcg = true, bool maxwell_solver = false,
+                bool fixed_endpoints = false
     );
 
 #endif
