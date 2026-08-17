@@ -6,6 +6,8 @@ authors:
     orcid: "https://orcid.org/0000-0001-8293-3194"
 title: "mepgl"
 url: "https://github.com/maiani/mepgl"
+version: 3.1.0
+date-released: "2026-08-17"
 
 preferred-citation:
   type: article

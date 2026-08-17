@@ -14,8 +14,15 @@ double_precision = False
 simulation_name = "two_vortex_entry"
 
 F = np.array([41])
-iterations = np.array([200])
+max_iterations = np.array([200])
 modes = np.array(["L"])
+
+# Deliberately no `convergence` mapping. Two vortices entering from opposite
+# edges pass through a metastable configuration: the barrier holds near 2.98 from
+# roughly iteration 20 to 120, then breaks through to 2.50 by 150 and 2.16 by
+# 200. A residual-based criterion reads that plateau as converged and stops about
+# 38% high, so this path has to be driven by the iteration count. The barrier is
+# still descending at 200; raise this limit before quoting a value.
 
 default_relaxation_step_number = 20
 

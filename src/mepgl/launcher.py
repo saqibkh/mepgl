@@ -12,9 +12,19 @@ from pathlib import Path
 
 import numpy as np
 
+from .convergence import normalize_convergence
+
 
 class SolverCompatibilityError(RuntimeError):
     """Raised when the selected native solver does not match the frontend."""
+
+
+class ConvergenceError(RuntimeError):
+    """Raised when enabled convergence criteria are not satisfied."""
+
+
+class SolverExecutionError(RuntimeError):
+    """Raised when the native solver exits with a non-zero status."""
 
 
 @dataclass(frozen=True)
@@ -26,6 +36,28 @@ class GridGeometry:
     dx: float
     dy: float
     legacy_orientation: bool = False
+
+
+def _axis_spacing(axis):
+    """Return the uniform spacing of a coordinate axis, or raise if it is not uniform.
+
+    The spacing comes from the full span rather than one adjacent difference,
+    which loses precision to cancellation once the coordinates are much larger
+    than the spacing. Stored coordinates carry a representation error
+    proportional to their own magnitude, so the tolerance scales with the axis
+    extent; genuine non-uniformity is O(spacing) and stays far above it. The
+    solver applies the same rule in ``loadGridGeometry``.
+    """
+    axis = np.asarray(axis, dtype=np.float64) if axis.dtype.kind != "f" else axis
+    start = float(axis[0])
+    span = float(axis[-1]) - start
+    spacing = span / (axis.size - 1)
+    epsilon = float(np.finfo(axis.dtype).eps)
+    tolerance = 32 * epsilon * max(1.0, abs(start) + abs(span))
+    expected = start + spacing * np.arange(axis.size, dtype=np.float64)
+    if not np.all(np.abs(axis.astype(np.float64) - expected) <= tolerance):
+        raise ValueError("MEPGL requires a uniformly spaced Cartesian mesh")
+    return spacing
 
 
 def _grid_geometry(x, y):
@@ -49,23 +81,17 @@ def _grid_geometry(x, y):
         x = x.T
         y = y.T
 
-    x_axis = x[0, :]
-    y_axis = y[:, 0]
-    dx_values = np.diff(x_axis)
-    dy_values = np.diff(y_axis)
-    if not np.allclose(dx_values, dx_values[0]) or not np.allclose(
-        dy_values, dy_values[0]
-    ):
-        raise ValueError("MEPGL requires a uniformly spaced Cartesian mesh")
-    if dx_values[0] <= 0 or dy_values[0] <= 0:
+    dx = _axis_spacing(x[0, :])
+    dy = _axis_spacing(y[:, 0])
+    if dx <= 0 or dy <= 0:
         raise ValueError("x and y coordinates must increase along their axes")
 
     Ny, Nx = x.shape
     return GridGeometry(
         Nx=Nx,
         Ny=Ny,
-        dx=float(dx_values[0]),
-        dy=float(dy_values[0]),
+        dx=dx,
+        dy=dy,
         legacy_orientation=legacy,
     )
 
@@ -156,6 +182,7 @@ def validate_solver_build(
     *,
     double_precision,
     fixed_endpoints=False,
+    convergence=False,
     expected_version=None,
 ):
     """Reject an incompatible solver or one missing a requested capability.
@@ -176,19 +203,70 @@ def validate_solver_build(
         if info.get(name) != value
     ]
     features = info.get("features", [])
+    if "max-iterations" not in features:
+        mismatches.append("missing required feature 'max-iterations'")
     if "rectangular-grids" not in features:
         mismatches.append("missing required feature 'rectangular-grids'")
     if fixed_endpoints and "fixed-endpoints" not in features:
         mismatches.append("missing required feature 'fixed-endpoints'")
+    if convergence and "convergence-reporting" not in features:
+        mismatches.append("missing required feature 'convergence-reporting'")
     if mismatches:
         raise SolverCompatibilityError(
             "Incompatible mepgl-solver build: " + ", ".join(mismatches)
         )
 
+
+def _load_stage_report(path):
+    try:
+        report = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SolverCompatibilityError(
+            f"Solver did not produce a valid convergence report at {path}"
+        ) from exc
+    if not isinstance(report, dict):
+        raise SolverCompatibilityError(
+            f"Solver did not produce a valid convergence report at {path}"
+        )
+    expected_types = {
+        "converged": bool,
+        "termination_reason": str,
+        "max_iterations": int,
+        "iterations_completed": int,
+        "history": list,
+    }
+    invalid = [
+        name
+        for name, expected_type in expected_types.items()
+        if type(report.get(name)) is not expected_type
+    ]
+    if type(report.get("final")) not in (dict, type(None)):
+        invalid.append("final")
+    if invalid:
+        raise SolverCompatibilityError(
+            f"Solver convergence report has invalid fields: {', '.join(invalid)}"
+        )
+    return report
+
+
+def _write_convergence_report(path, simulation_name, stages):
+    enabled = [stage for stage in stages if stage["criteria"] is not None]
+    converged = None if not enabled else all(stage["converged"] for stage in enabled)
+    report = {
+        "schema_version": 1,
+        "simulation": str(simulation_name),
+        "converged": converged,
+        "stages": stages,
+    }
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(report, indent=2) + "\n")
+    temporary.replace(path)
+
+
 def launch_simulation(
     simulation_name,
     F,
-    iterations,
+    max_iterations,
     modes,
     *,
     relaxation_steps,
@@ -198,17 +276,29 @@ def launch_simulation(
     double_precision,
     fixed_endpoints,
     solver,
+    convergence=None,
     workdir=".",
 ):
     """
     Launch the mepgl solver.
     """
 
+    if not (len(F) == len(max_iterations) == len(modes)):
+        raise ValueError("F, max_iterations, and modes must have the same length")
+    stage_criteria = normalize_convergence(
+        convergence,
+        max_iterations=max_iterations,
+        frame_counts=F,
+        fixed_endpoints=fixed_endpoints,
+    )
+    convergence_requested = any(criteria is not None for criteria in stage_criteria)
+
     solver_info = get_solver_build_info(solver)
     validate_solver_build(
         solver_info,
         double_precision=double_precision,
         fixed_endpoints=fixed_endpoints,
+        convergence=convergence_requested,
         expected_version=_installed_version(),
     )
 
@@ -228,47 +318,75 @@ def launch_simulation(
     if fixed_endpoints:
         common_args.append("--fixed-endpoints")
 
-    P = F.shape[0]
-    for i in range(P - 1):
-        subprocess.run(
-            common_args
-            + [
-                "--simname",
-                str(simulation_name),
-                "--mode",
-                str(modes[i]),
-                "--Fin",
-                str(F[i]),
-                "--Fout",
-                str(F[i + 1]),
-                "--iterations",
-                str(iterations[i]),
-            ],
-            check=True,
-            cwd=workdir,
+    simulation_dir = Path(workdir).resolve() / "simulations" / str(simulation_name)
+    convergence_report = simulation_dir / "convergence.json"
+    convergence_report.unlink(missing_ok=True)
+    stage_reports = []
+
+    def run_stage(stage, *, frames_in, frames_out):
+        criteria = stage_criteria[stage]
+        args = common_args + [
+            "--simname",
+            str(simulation_name),
+            "--mode",
+            str(modes[stage]),
+            "--Fin",
+            str(frames_in),
+            "--Fout",
+            str(frames_out),
+            "--max-iterations",
+            str(max_iterations[stage]),
+        ]
+        stage_path = simulation_dir / f".convergence-stage-{stage}.json"
+        if convergence_requested:
+            stage_path.unlink(missing_ok=True)
+            args.extend(["--convergence-report", str(stage_path)])
+            if criteria is not None:
+                args.extend(criteria.solver_args())
+
+        # The solver reports the cause on its own streams, so surface the exit
+        # status without a frontend traceback burying that message.
+        try:
+            subprocess.run(args, check=True, cwd=workdir)
+        except subprocess.CalledProcessError as exc:
+            raise SolverExecutionError(
+                f"The solver failed during stage {stage} (mode {modes[stage]}) with "
+                f"exit status {exc.returncode}; see the solver output above."
+            ) from exc
+
+        if not convergence_requested:
+            return
+        report = _load_stage_report(stage_path)
+        stage_path.unlink(missing_ok=True)
+        report.update(
+            {
+                "stage": stage,
+                "mode": str(modes[stage]),
+                "frames_in": int(frames_in),
+                "frames_out": int(frames_out),
+                "criteria": criteria.as_dict() if criteria is not None else None,
+            }
         )
+        stage_reports.append(report)
+        _write_convergence_report(convergence_report, simulation_name, stage_reports)
+        reason = report.get("termination_reason", "unknown")
+        if reason == "user_stop" or (
+            criteria is not None and not report.get("converged", False)
+        ):
+            raise ConvergenceError(
+                f"Convergence stage {stage} ended with {reason!r}; "
+                f"see {convergence_report}"
+            )
+
+    P = len(F)
+    for i in range(P - 1):
+        run_stage(i, frames_in=int(F[i]), frames_out=int(F[i + 1]))
         input_dir = os.path.join(workdir, "simulations", str(simulation_name), "input_data")
         output_dir = os.path.join(workdir, "simulations", str(simulation_name), "output_data")
         shutil.rmtree(input_dir)
         shutil.copytree(output_dir, input_dir)
 
-    subprocess.run(
-        common_args
-        + [
-            "--simname",
-            str(simulation_name),
-            "--mode",
-            str(modes[-1]),
-            "--Fin",
-            str(F[-1]),
-            "--Fout",
-            str(F[-1]),
-            "--iterations",
-            str(iterations[-1]),
-        ],
-        check=True,
-        cwd=workdir,
-    )
+    run_stage(P - 1, frames_in=int(F[-1]), frames_out=int(F[-1]))
 
 
 # Init files

@@ -15,7 +15,9 @@ from typing import Annotated
 import typer
 
 from .launcher import (
+    ConvergenceError,
     SolverCompatibilityError,
+    SolverExecutionError,
     generate_init,
     launch_simulation,
     normalize_input_grid,
@@ -30,15 +32,16 @@ app = typer.Typer(
 
 
 CONFIG_FIELDS = (
-    "F", "a_1", "a_2", "ax", "ay", "b_1", "b_2", "comp_domain",
+    "F", "a_1", "a_2", "ax", "ay", "b_1", "b_2", "comp_domain", "convergence",
     "default_relaxation_step_number", "delta", "dev_number",
     "double_precision", "eta", "fixed_endpoints", "gamma", "h",
-    "iterations", "m_xx_1",
+    "max_iterations", "m_xx_1",
     "m_xx_2", "m_yy_1", "m_yy_2", "modes", "multicomponent", "q_1", "q_2",
     "sc_domain", "simulation_name", "thin_film", "u_1", "u_2", "v_1", "v_2",
     "x", "y",
 )
 OPTIONAL_CONFIG_DEFAULTS = {
+    "convergence": None,
     "dev_number": 0,
     "double_precision": False,
     "fixed_endpoints": False,
@@ -58,6 +61,14 @@ def _load_config(path: Path):
         raise SystemExit(f"Could not load configuration from {str(path)!r}")
     config = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(config)
+    has_max_iterations = hasattr(config, "max_iterations")
+    has_legacy_iterations = hasattr(config, "iterations")
+    if has_max_iterations and has_legacy_iterations:
+        raise SystemExit(
+            "Configuration must not define both max_iterations and legacy iterations"
+        )
+    if has_legacy_iterations:
+        config.max_iterations = config.iterations
     for name, value in OPTIONAL_CONFIG_DEFAULTS.items():
         if not hasattr(config, name):
             setattr(config, name, value)
@@ -194,14 +205,19 @@ def _run_workflow(
             simulation_dir / "input_data", multicomponent=config.multicomponent
         )
         launch_simulation(
-            config.simulation_name, config.F, config.iterations, config.modes,
+            config.simulation_name, config.F, config.max_iterations, config.modes,
             relaxation_steps=config.default_relaxation_step_number,
             device_number=config.dev_number, multicomponent=config.multicomponent,
             thin_film=config.thin_film, double_precision=config.double_precision,
             fixed_endpoints=config.fixed_endpoints,
-            solver=str(solver), workdir=str(workdir),
+            solver=str(solver), convergence=config.convergence, workdir=str(workdir),
         )
-    except (SolverCompatibilityError, ValueError) as exc:
+    except (
+        ConvergenceError,
+        SolverCompatibilityError,
+        SolverExecutionError,
+        ValueError,
+    ) as exc:
         raise SystemExit(str(exc)) from exc
 
     if not no_post:

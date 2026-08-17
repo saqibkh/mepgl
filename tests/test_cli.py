@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 import mepgl.cli as cli_module
 import mepgl.launcher as launcher_module
-from mepgl.cli import _load_config, _resolve_solver, app
+from mepgl.cli import CONFIG_FIELDS, _load_config, _resolve_solver, app
 from mepgl.launcher import (
     SolverCompatibilityError,
     launch_simulation,
@@ -49,10 +49,45 @@ def test_post_help_exposes_plot_opt_in() -> None:
     assert "--no-plots" not in help_text
 
 
-def test_existing_config_defaults_to_relaxed_endpoints() -> None:
-    config = _load_config(Path(__file__).with_name("gpu_smoke_config.py"))
+def test_optional_configuration_values_have_compatible_defaults(tmp_path: Path) -> None:
+    optional = {"convergence", "dev_number", "double_precision", "fixed_endpoints"}
+    config_path = tmp_path / "config.py"
+    config_path.write_text(
+        "\n".join(f"{name} = None" for name in CONFIG_FIELDS if name not in optional)
+    )
+    config = _load_config(config_path)
 
     assert config.fixed_endpoints is False
+    assert config.convergence is None
+
+
+def test_legacy_iterations_configuration_is_normalized(tmp_path: Path) -> None:
+    optional = {"convergence", "dev_number", "double_precision", "fixed_endpoints"}
+    config_path = tmp_path / "config.py"
+    assignments = [
+        f"{name} = None"
+        for name in CONFIG_FIELDS
+        if name not in optional | {"max_iterations"}
+    ]
+    assignments.append("iterations = [7]")
+    config_path.write_text("\n".join(assignments))
+
+    config = _load_config(config_path)
+
+    assert config.max_iterations == [7]
+
+
+def test_config_rejects_both_iteration_limit_names(tmp_path: Path) -> None:
+    optional = {"convergence", "dev_number", "double_precision", "fixed_endpoints"}
+    config_path = tmp_path / "config.py"
+    assignments = [
+        f"{name} = None" for name in CONFIG_FIELDS if name not in optional
+    ]
+    assignments.append("iterations = [7]")
+    config_path.write_text("\n".join(assignments))
+
+    with pytest.raises(SystemExit, match="must not define both"):
+        _load_config(config_path)
 
 
 def test_post_requires_a_simulation_name() -> None:
@@ -120,7 +155,7 @@ def test_matching_solver_build_is_accepted() -> None:
             "version": "1.2.3",
             "precision": "single",
             "cuda_architectures": "89",
-            "features": ["rectangular-grids"],
+            "features": ["max-iterations", "rectangular-grids"],
         },
         double_precision=False,
         expected_version="1.2.3",
@@ -133,7 +168,7 @@ def test_incompatible_solver_build_is_rejected() -> None:
             {
                 "version": "1.2.3",
                 "precision": "single",
-                "features": ["rectangular-grids"],
+                "features": ["max-iterations", "rectangular-grids"],
             },
             double_precision=True,
             expected_version="1.2.3",
@@ -146,7 +181,7 @@ def test_solver_without_fixed_endpoint_support_is_rejected() -> None:
             {
                 "version": "1.2.3",
                 "precision": "single",
-                "features": ["rectangular-grids"],
+                "features": ["max-iterations", "rectangular-grids"],
             },
             double_precision=False,
             fixed_endpoints=True,
@@ -160,7 +195,34 @@ def test_solver_without_rectangular_grid_support_is_rejected() -> None:
             {
                 "version": "1.2.3",
                 "precision": "single",
-                "features": ["fixed-endpoints"],
+                "features": ["fixed-endpoints", "max-iterations"],
+            },
+            double_precision=False,
+            expected_version="1.2.3",
+        )
+
+
+def test_solver_without_convergence_support_is_rejected() -> None:
+    with pytest.raises(SolverCompatibilityError, match="convergence-reporting"):
+        validate_solver_build(
+            {
+                "version": "1.2.3",
+                "precision": "single",
+                "features": ["fixed-endpoints", "max-iterations", "rectangular-grids"],
+            },
+            double_precision=False,
+            convergence=True,
+            expected_version="1.2.3",
+        )
+
+
+def test_solver_without_max_iteration_support_is_rejected() -> None:
+    with pytest.raises(SolverCompatibilityError, match="max-iterations"):
+        validate_solver_build(
+            {
+                "version": "1.2.3",
+                "precision": "single",
+                "features": ["fixed-endpoints", "rectangular-grids"],
             },
             double_precision=False,
             expected_version="1.2.3",
@@ -184,7 +246,7 @@ def test_launcher_forwards_fixed_endpoint_selection(
         lambda _solver: {
             "version": "1.2.3",
             "precision": "single",
-            "features": ["fixed-endpoints", "rectangular-grids"],
+            "features": ["fixed-endpoints", "max-iterations", "rectangular-grids"],
         },
     )
     monkeypatch.setattr(launcher_module, "_installed_version", lambda: "1.2.3")

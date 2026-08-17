@@ -1,7 +1,7 @@
 #ifndef INTERPOLATION_CUH
 #define INTERPOLATION_CUH
 
-#include <cusparse_v2.h>
+#include <cusparse.h>
 
 __host__
 void arcLength(int point_count, int F, real*s, real2 *dev_a, real2 *dev_psi_1, real2 *dev_psi_2, bool multicomponent);

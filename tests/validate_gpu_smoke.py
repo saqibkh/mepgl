@@ -1,5 +1,6 @@
 """Validate numerical output from the small GPU smoke simulation."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -28,6 +29,17 @@ def main() -> None:
     energies = np.load(output_dir / "fenergy.npy")
     if not np.any(np.abs(energies) > 0):
         raise SystemExit("smoke simulation produced only zero energies")
+
+    convergence = json.loads((output_dir.parent / "convergence.json").read_text())
+    if convergence["converged"] is not True or len(convergence["stages"]) != 1:
+        raise SystemExit("smoke simulation did not report convergence")
+    stage = convergence["stages"][0]
+    if (
+        stage["termination_reason"] != "converged"
+        or stage["iterations_completed"] != 1
+        or len(stage["history"]) != 1
+    ):
+        raise SystemExit("smoke simulation did not stop at the first outer iteration")
 
     for frame in range(3):
         for filename in ("u_1.npy", "v_1.npy", "u_2.npy", "v_2.npy"):

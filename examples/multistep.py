@@ -9,7 +9,7 @@ double_precision = False
 
 # Same single-component, straight-edge vortex-entry setup as
 # single_component_vortex_entry.py, but split into two stages to demonstrate a multistage
-# simulation. `F`, `iterations`, and `modes` all carry one entry per stage:
+# simulation. `F`, `max_iterations`, and `modes` all carry one entry per stage:
 # `mepgl run` executes them in order, feeding each stage's output frames back
 # in as the next stage's input.
 simulation_name = "multistep_vortex_entry"
@@ -19,8 +19,24 @@ simulation_name = "multistep_vortex_entry"
 # Stage 1 ("L"): relax the full path with linear-spline frame redistribution,
 # same as single_component_vortex_entry.py. Frame count is unchanged across the boundary.
 F = np.array([41, 41])
-iterations = np.array([15, 150])
+max_iterations = np.array([15, 150])
 modes = np.array(["M", "L"])
+
+# Per-stage criteria: the Maxwell warm-up is a fixed, short field relaxation, so
+# it runs to its own limit with convergence off. Only the string stage is tested,
+# with tolerances above the reparameterization limit cycle described in
+# single_component_vortex_entry.py.
+convergence = [
+    None,
+    {
+        "barrier_rtol": 2e-3,
+        "barrier_atol": 1e-6,
+        "path_rtol": 3e-2,
+        "path_atol": 1e-6,
+        "min_iterations": 25,
+        "patience": 5,
+    },
+]
 
 default_relaxation_step_number = 20
 

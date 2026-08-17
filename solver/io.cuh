@@ -28,4 +28,7 @@ void saveOutput(std::string simulation_name, unsigned int F, unsigned int Nx, un
 
 void saveStats(std::string simulation_name, unsigned int F, unsigned int itermax, real *fenergy, real *g_norm2);
 
+// Refresh the live free-energy trace read by tools/rtanim.py.
+void saveEnergyTrace(const std::string &simulation_name, const real *fenergy, unsigned int F);
+
 #endif

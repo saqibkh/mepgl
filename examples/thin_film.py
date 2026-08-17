@@ -16,8 +16,14 @@ double_precision = False
 simulation_name = "thin_film_vortex_entry"
 
 F = np.array([41])
-iterations = np.array([150])
+max_iterations = np.array([150])
 modes = np.array(["L"])
+
+# Deliberately no `convergence` mapping. This path descends monotonically but
+# slowly - 0.68 by iteration 80, 0.658 by 150, still creeping at the limit - so a
+# residual-based criterion stops partway down (about 2.7% high at iteration 110)
+# and any criterion safe enough to avoid that would trigger only in the last few
+# iterations. The barrier has not fully settled at 150 either.
 
 default_relaxation_step_number = 20
 

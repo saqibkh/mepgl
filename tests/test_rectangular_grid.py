@@ -1,6 +1,7 @@
 """Rectangular-grid and array-orientation contracts."""
 
 import numpy as np
+import pytest
 
 from mepgl.builder import StringBuilder
 from mepgl.launcher import _grid_geometry, normalize_input_grid
@@ -36,6 +37,48 @@ def test_grid_geometry_supports_distinct_spacings() -> None:
     assert grid.dx == 0.5
     assert np.isclose(grid.dy, 0.4)
     assert not grid.legacy_orientation
+
+
+@pytest.mark.parametrize(
+    ("Nx", "Ny", "Lx", "Ly"),
+    [
+        (201, 201, 8.0, 8.0),  # examples/single_component_vortex_entry.py
+        (401, 401, 12.0, 12.0),  # examples/two_component_vortex_entry.py
+        (400, 400, 8.0, 8.0),  # the paper-scale mesh suggested by the README
+        (1100, 13, 4.0, 3.0),  # a fine axis beside a coarse one
+    ],
+)
+def test_grid_geometry_accepts_single_precision_meshes(Nx, Ny, Lx, Ly) -> None:
+    """Uniform meshes stay uniform after being stored at solver precision.
+
+    A single-precision coordinate carries a representation error proportional to
+    its own magnitude, which dwarfs the spacing on a fine mesh. A uniformity
+    tolerance tied to the spacing rejected these example-scale meshes.
+    """
+    x, y = np.meshgrid(
+        np.linspace(-Lx / 2, Lx / 2, Nx).astype(np.float32),
+        np.linspace(-Ly / 2, Ly / 2, Ny).astype(np.float32),
+        indexing="xy",
+    )
+
+    grid = _grid_geometry(x, y)
+
+    assert (grid.Ny, grid.Nx) == (Ny, Nx)
+    assert np.isclose(grid.dx, Lx / (Nx - 1))
+    assert np.isclose(grid.dy, Ly / (Ny - 1))
+
+
+@pytest.mark.parametrize("axis", ["x", "y"])
+def test_grid_geometry_rejects_non_uniform_mesh(axis) -> None:
+    """The looser tolerance must still reject a genuinely non-uniform mesh."""
+    uniform = np.linspace(-4.0, 4.0, 201).astype(np.float32)
+    displaced = uniform.copy()
+    displaced[100] += np.float32(0.02)
+    x_axis, y_axis = (displaced, uniform) if axis == "x" else (uniform, displaced)
+    x, y = np.meshgrid(x_axis, y_axis, indexing="xy")
+
+    with pytest.raises(ValueError, match="uniformly spaced"):
+        _grid_geometry(x, y)
 
 
 def test_grid_geometry_identifies_legacy_xy_orientation() -> None:

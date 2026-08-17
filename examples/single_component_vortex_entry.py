@@ -15,8 +15,25 @@ simulation_name = "single_component_vortex_entry"
 # sample center. Intermediate frames move the vortex through the right edge.
 F = np.array([41])
 
-# Number of iterations per stage
-iterations = np.array([200])
+# Maximum number of iterations per stage
+max_iterations = np.array([200])
+
+# Stopping criteria calibrated to the string method's reparameterization limit
+# cycle. Every outer iteration redistributes the frames, so the RMS path
+# displacement settles at a nonzero floor (~1.5e-2 of the path scale for this
+# family of runs) rather than decaying, and the barrier rings at ~1e-3 of its
+# value. Tolerances below those floors can never be met, in single or double
+# precision, at any frame count. `min_iterations` prevents the erratic barrier
+# residual from stopping the run while the barrier is still drifting, and
+# `patience` rides out the ringing.
+convergence = {
+    "barrier_rtol": 2e-3,
+    "barrier_atol": 1e-6,
+    "path_rtol": 3e-2,
+    "path_atol": 1e-6,
+    "min_iterations": 25,
+    "patience": 5,
+}
 
 # Modes of each stage:
 # M -> Maxwell solver

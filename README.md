@@ -90,9 +90,65 @@ Useful run options are:
 - `--plots` to opt in to plot generation; and
 - `--no-post` to skip automatic post-processing.
 
+While a stage runs, the solver refreshes
+`simulations/<simulation_name>/energy.csv` with the current free energy of every
+frame. To watch it live:
+
+```console
+python tools/rtanim.py <simulation_name> --workdir /path/to/project
+```
+
 Set `fixed_endpoints = True` in a simulation configuration to keep the first
 and last path frames unchanged while relaxing and redistributing the interior
 frames. The default is `False`.
+
+`max_iterations` gives the hard iteration limit for each stage. Automatic
+convergence is disabled unless a `convergence` mapping is provided:
+
+```python
+convergence = {
+    "barrier_rtol": 2e-3,
+    "barrier_atol": 1e-6,
+    "path_rtol": 3e-2,
+    "path_atol": 1e-6,
+    "min_iterations": 25,
+    "patience": 5,
+}
+```
+
+These tolerances look loose on purpose. Each outer iteration redistributes the
+frames along the path, so both residuals settle onto a nonzero limit cycle
+instead of decaying: the RMS path displacement holds near `1.5e-2` of the path
+scale and the barrier rings at roughly `1e-3` of its value. That floor is a
+property of the method, not of the arithmetic - it is unchanged in double
+precision and unchanged when the frame count is doubled - so tolerances below it
+can never be satisfied and the stage will always stop at its iteration limit.
+Doubling the frame count does shrink the barrier ringing by about a factor of
+three, because the barrier is a maximum over frames; it leaves the path residual
+untouched.
+
+Because the residuals only measure the change per iteration, they cannot
+distinguish a slow or metastable stretch of a path from a converged one. A path
+that stalls before rearranging - `examples/multiple_vortices.py` holds a plateau
+for about a hundred iterations - will report convergence well above its true
+barrier. Confirm against a fixed-iteration run before enabling criteria on a new
+configuration, and prefer a plain iteration limit when a path is known to stall.
+
+A single mapping applies to every stage. A sequence aligned with `F`,
+`max_iterations`, and `modes` can contain a mapping or `None` for each stage.
+Existing configurations using `iterations` remain supported as a legacy alias
+for `max_iterations`; defining both is an error.
+
+Convergence requires both the energy-barrier change and the gauge-invariant
+RMS path displacement to satisfy their mixed absolute and relative
+tolerances for `patience` consecutive iterations after `min_iterations`. The
+path metric combines condensate magnitudes, magnetic field, and currents; it
+excludes fixed endpoints. `iterations`/`max_iterations` remains the hard cap.
+
+Enabled runs write `simulations/<simulation_name>/convergence.json`, including
+per-stage criteria, termination reasons, final status, and scalar iteration
+history. If an enabled stage reaches its cap or is stopped by the user before
+converging, MEPGL preserves its output and report but exits with an error.
 
 Cartesian input arrays use NumPy spatial-axis order `(Ny, Nx)`: x varies along
 the contiguous last axis and y along the leading axis. Path-dependent fields
@@ -127,8 +183,9 @@ pixi run check
 pixi run gpu-check
 ```
 
-`check` compile-checks Python, runs pytest, and builds the solver for compute
-capability 8.9. `gpu-check` runs and validates the small GPU smoke simulation.
+`check` compile-checks Python, runs pytest and host-side native tests, and
+builds the solver for compute capability 8.9. `gpu-check` runs and validates
+the small GPU smoke simulation, including native convergence and reporting.
 
 Distribution artifacts are built locally with:
 

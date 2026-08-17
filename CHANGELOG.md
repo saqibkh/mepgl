@@ -2,10 +2,14 @@
 
 All notable changes to MEPGL are documented in this file.
 
-## [Unreleased]
+## [3.1.0] - 2026-08-17
 
 ### Added
 
+- Add optional per-stage convergence criteria based on energy-barrier stability
+  and gauge-invariant path displacement, with minimum-iteration and patience
+  controls, early stopping, strict failure at the configured cap, and an
+  aggregated machine-readable `convergence.json` report.
 - Support rectangular Cartesian grids with independent x/y dimensions and
   spacings. Solver build metadata advertises the capability.
 - Add an optional `fixed_endpoints` simulation setting and native
@@ -15,6 +19,11 @@ All notable changes to MEPGL are documented in this file.
 
 ### Changed
 
+- Rename the canonical configuration limit to `max_iterations` and the native
+  option to `--max-iterations`; retain `iterations` as a compatibility alias
+  and advertise the native capability in solver build metadata.
+- Move native command-line parsing and validation into a host-only options
+  module, separate from CUDA solver orchestration.
 - Make Matplotlib, SciPy, and tqdm optional plotting dependencies and require
   an explicit `--plots` flag to generate figures during `run` or `post`.
 - Standardize scalar spatial arrays as `(Ny, Nx)` and path fields as
@@ -24,6 +33,36 @@ All notable changes to MEPGL are documented in this file.
 - Replace the NVIDIA CUDA Samples-derived error helper with a small,
   independently implemented wrapper around the public CUDA Runtime and
   cuSPARSE error-reporting APIs.
+- Serialize the native convergence report with Boost.JSON instead of manual
+  stream formatting, so numeric types and non-finite values are encoded
+  correctly.
+- Report a non-zero solver exit status as a concise error instead of a Python
+  traceback.
+- Select the cuSPARSE tridiagonal solver by element type, so cubic
+  redistribution (`mode = "C"`) works in the double-precision solver. Previously
+  it hard-coded the single-precision `cusparseSgtsv2`, and the whole cubic path
+  was preprocessed out of the double-precision build: the stage then relaxed
+  nothing at all, and because the fields never changed, both convergence
+  residuals were exactly zero and the report certified the no-op as converged.
+  Reject any mode outside `M`, `S`, `L`, `C` during option validation and fail
+  instead of falling through the dispatch chain, so a mistyped mode can no longer
+  produce the same silent no-op in either build.
+- Include `cusparse.h` rather than the `cusparse_v2.h` compatibility alias.
+- Enable convergence criteria in `examples/single_component_vortex_entry.py`
+  (stops at iteration 29 of 200) and `examples/multistep.py` (44 of 165), whose
+  barriers reproduce their fixed-iteration values to better than 0.05%. The
+  remaining examples keep plain iteration limits and say why: their barriers are
+  still descending, or stall on a plateau, where a residual-based criterion stops
+  early.
+- Replace the convergence tolerances documented in `README.md`, which were
+  roughly a thousand times tighter than any run can achieve, and document the
+  reparameterization limit cycle that sets the floor along with the metastability
+  caveat.
+- Write the live free-energy trace to
+  `simulations/<simulation_name>/energy.csv` instead of a single `energy.csv` in
+  the working directory that every simulation overwrote, and rename it into
+  place so a reader never observes a partially written file. `tools/rtanim.py`
+  now takes the simulation name and an optional `--workdir`.
 
 ## [3.0] - 2026-08-14
 

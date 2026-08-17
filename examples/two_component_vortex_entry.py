@@ -15,8 +15,17 @@ simulation_name = "two_component_vortex_entry"
 # Number of computational frames per stage
 F = np.array([61])
 
-# Number of iterations per stage
-iterations = np.array([4000])
+# Maximum number of iterations per stage. This is a long run - roughly 5 GPU
+# hours on a 401 x 401 mesh with 61 frames - and the iterations are needed: the
+# barrier still falls steadily past iteration 100 (0.944 at 30, 0.916 at 61,
+# 0.849 at 104) with no plateau, even though the mean gradient norm has already
+# reached 1e-7. A small gradient norm does not mean a settled path here.
+max_iterations = np.array([4000])
+
+# Deliberately no `convergence` mapping. This path descends more slowly than the
+# reparameterization limit cycle can resolve, so any tolerance loose enough to be
+# reachable fires while the barrier is still 10% high. See the convergence notes
+# in README.md.
 
 # Modes of each stage:
 # M -> Maxwell solver

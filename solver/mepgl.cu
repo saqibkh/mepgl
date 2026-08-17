@@ -8,6 +8,7 @@
 #include <string>
 #include <iostream>
 #include <fstream>
+#include <memory>
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
@@ -15,49 +16,28 @@
 #include <unistd.h>
 #include <fcntl.h>
 
-#include <boost/program_options.hpp>
-
-#include <cusparse_v2.h>
+#include <cusparse.h>
 
 #include "gpu_errors.cuh"
-#include "build_config.hpp"
 
 #include "real.cuh"
 #include "parallel_sum.cuh"
+#include "convergence.cuh"
 #include "nlcg.cuh"
 #include "interpolation.cuh"
 #include "io.cuh"
+#include "options.hpp"
 
 #include "runtime_config.cuh"
 
 // Choice of the metric. Option: s or s_jb
 #define S s_jb
 
-namespace po = boost::program_options;
-
 static cusparseHandle_t handle;
 
-void printVersion(){
-    std::cout << "mepgl-solver " << MEPGL_VERSION << '\n';
-}
-
-void printBuildInfo(){
-#ifdef MEPGL_DOUBLE_PRECISION
-    constexpr const char *precision = "double";
-#else
-    constexpr const char *precision = "single";
-#endif
-
-    std::cout
-        << "{\"version\":\"" << MEPGL_VERSION
-        << "\",\"precision\":\"" << precision
-        << "\",\"cuda_architectures\":\"" << MEPGL_CUDA_ARCHITECTURES
-        << "\",\"features\":[\"fixed-endpoints\",\"rectangular-grids\"]}\n";
-}
-
 __host__
-void loop( bool &stop_flag,
-           unsigned int iterations, int &relaxation_steps, unsigned int F, 
+ConvergenceResult loop( bool &stop_flag, const std::string &simulation_name,
+           unsigned int max_iterations, int &relaxation_steps, unsigned int F,
            int* dev_comp_nn_map, int* dev_sc_nn_map, 
            real* dev_a_1, real* dev_b_1, real* dev_m_xx_1, real* dev_m_yy_1,
            real* dev_a_2, real* dev_b_2, real* dev_m_xx_2, real* dev_m_yy_2,
@@ -66,7 +46,7 @@ void loop( bool &stop_flag,
            real* dev_b, real2 *dev_j_1, real2 *dev_j_2,
            real* fenergy, real *s, real *s_jb,
            bool &nlcg, char &mode, bool multicomponent,
-           bool fixed_endpoints){
+           bool fixed_endpoints, const ConvergenceCriteria &convergence){
 
     // Stuff for linesearch
     real4 *poly_coeff = nullptr;
@@ -132,16 +112,6 @@ void loop( bool &stop_flag,
     MEPGL_GPU_CHECK(cudaMallocManaged(&prime_norm2, F*sizeof(real)));
     MEPGL_GPU_CHECK(cudaMallocManaged(&g_dot_prime, F*sizeof(real)));
 
-    real *dev_psi_abs_1 = nullptr;
-    real *dev_psi_abs_2 = nullptr;
-    MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_abs_1, F*Nxy*sizeof(real)));
-    MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_abs_2, F*Nxy*sizeof(real)));
-
-    real2 *dev_cd_1 = nullptr;
-    real2 *dev_cd_2 = nullptr;
-    MEPGL_GPU_CHECK(cudaMalloc(&dev_cd_1, F*Nxy*sizeof(real2)));
-    MEPGL_GPU_CHECK(cudaMalloc(&dev_cd_2, F*Nxy*sizeof(real2)));
-   
     /****************************** INITIALIZATION *********************************/
 
     // Initialize to zero gradient and direction
@@ -166,7 +136,19 @@ void loop( bool &stop_flag,
         fenergy_old[n] = fenergy[n];
     }
 
-        for(int counter = 0; counter < iterations; counter ++){
+    ConvergenceResult convergence_result;
+    ConvergenceWorkspace convergence_workspace;
+    std::unique_ptr<ConvergenceTracker> convergence_tracker;
+    if (convergence.enabled) {
+        allocateConvergenceWorkspace(convergence_workspace, F, Nxy);
+        initializeConvergenceWorkspace(
+            convergence_workspace, F, Nxy, dev_psi_1, dev_psi_2,
+            dev_b, dev_j_1, dev_j_2, multicomponent);
+        convergence_tracker.reset(
+            new ConvergenceTracker(convergence, pathBarrier(fenergy, F)));
+    }
+
+    for(int counter = 0; counter < max_iterations; counter ++){
 
         printf( "\n" );
         printf( "Iteration:   %d\n", counter + 1);
@@ -273,8 +255,6 @@ void loop( bool &stop_flag,
 
         } else if(mode=='C'){
 
-            #ifndef DOUBLE_PRECISION
-
             printf("=> Cubic interpolation step \n");
             arcLength(Nxy, F, s, dev_a, dev_psi_1, dev_psi_2, multicomponent);
             computeJB(F, dev_comp_nn_map, dev_sc_nn_map,
@@ -320,9 +300,40 @@ void loop( bool &stop_flag,
                 nlcg, false, fixed_endpoints
                 );
 
-                #endif
+        } else {
+
+            // Never fall through silently: an unhandled mode would leave the
+            // fields untouched, which the convergence tracker reads as a zero
+            // residual and certifies as converged.
+            fprintf(stderr, "Unknown mode '%c'; expected one of M, S, L, C.\n", mode);
+            std::exit(2);
         }
                 
+
+        /**************************** CONVERGENCE *************************/
+
+        bool iteration_converged = false;
+        if (convergence.enabled) {
+            computeFreeEnergy(F,
+                dev_comp_nn_map, dev_sc_nn_map,
+                dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1,
+                dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2,
+                dev_h, dev_q_1, dev_q_2, dev_eta, dev_gamma, dev_delta,
+                dev_a, dev_psi_1, dev_psi_2, fenergy);
+            computeJB(F, dev_comp_nn_map, dev_sc_nn_map,
+                dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1,
+                dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2,
+                dev_h, dev_q_1, dev_q_2,
+                dev_a, dev_psi_1, dev_psi_2, dev_b, dev_j_1, dev_j_2);
+            arcLengthJB(Nxy, F, s_jb, dev_b, dev_j_1, dev_j_2, multicomponent);
+            const PathMetrics path_metrics = measurePathChange(
+                convergence_workspace, F, Nxy, dev_psi_1, dev_psi_2,
+                dev_b, dev_j_1, dev_j_2, multicomponent, fixed_endpoints);
+            const ConvergenceSample sample = convergence_tracker->update(
+                counter + 1, pathBarrier(fenergy, F), path_metrics);
+            convergence_result.history.push_back(sample);
+            iteration_converged = sample.converged;
+        }
 
         /**************************** PRINTING AND SAVING *****************/
 
@@ -366,18 +377,27 @@ void loop( bool &stop_flag,
         //     fenergy_at_step[counter+n*iterations] = fenergy[n];
         // }
         
-        std::ofstream temp_file;
-        temp_file.open ("energy.csv");
-        temp_file << std::scientific;
-        for(int n = 0; n<F-1; n++){
-            temp_file << fenergy[n] << ",";
-        }
-        temp_file << fenergy[F-1];
-        temp_file.close();
+        saveEnergyTrace(simulation_name, fenergy, F);
 
+        convergence_result.iterations_completed = counter + 1;
         if(stop_flag){
+            convergence_result.termination_reason = "user_stop";
             break;
-        }    
+        }
+        if(iteration_converged){
+            convergence_result.converged = true;
+            convergence_result.termination_reason = "converged";
+            printf("Convergence criteria satisfied.\n");
+            break;
+        }
+        if(counter + 1 == max_iterations){
+            convergence_result.termination_reason =
+                convergence.enabled ? "iteration_limit" : "disabled";
+        }
+    }
+
+    if (convergence.enabled) {
+        freeConvergenceWorkspace(convergence_workspace);
     }
 
     MEPGL_GPU_CHECK(cudaFree(dev_a_new));
@@ -406,97 +426,42 @@ void loop( bool &stop_flag,
     MEPGL_GPU_CHECK(cudaFree(g_norm2_old));
     MEPGL_GPU_CHECK(cudaFree(poly_coeff));
     MEPGL_GPU_CHECK(cudaFree(alpha));
+    delete[] fenergy_old;
     
     // delete[] fenergy_at_step;
-    // delete[] g_norm2_at_step;  
-}
-
-
-void parseArgs(int argc, const char *argv[], std::string &simname, char &mode,
-               int &F, int &F_out, int &iterations,
-               int &relaxation_steps, int &device_number,
-               bool &requested_multicomponent, bool &requested_thin_film,
-               bool &requested_double_precision, bool &requested_fixed_endpoints){
-    try{
-        po::options_description desc{"Options"};
-        desc.add_options()
-        ("help,h", "Help screen")
-        ("version", "Print the solver version")
-        ("build-info", "Print machine-readable solver build information")
-        ("simname", po::value<std::string>(&simname)->required(), "Simulation name")
-        ("mode", po::value<char>(&mode)->required(), "Mode selected (M, S, L, C)")
-        ("Fin",  po::value<int>(&F)->required(), "Number of frames of the input guess")
-        ("Fout", po::value<int>(&F_out)->required(), "Number of frames of the output")
-        ("iterations", po::value<int>(&iterations)->required(), "Number of iterations")
-        ("relaxation-steps", po::value<int>(&relaxation_steps)->default_value(25),
-            "Initial relaxation steps")
-        ("device", po::value<int>(&device_number)->default_value(0), "CUDA device number")
-        ("multicomponent", po::bool_switch(&requested_multicomponent),
-            "Request a multicomponent solver")
-        ("thin-film", po::bool_switch(&requested_thin_film), "Request a thin-film solver")
-        ("double-precision", po::bool_switch(&requested_double_precision),
-            "Request a double-precision solver")
-        ("fixed-endpoints", po::bool_switch(&requested_fixed_endpoints),
-            "Keep the first and last path frames fixed");
-
-        po::variables_map vm;
-        po::store(parse_command_line(argc, argv, desc), vm);
-        if (vm.count("version")){
-            printVersion();
-            exit(0);
-        }
-        if (vm.count("build-info")){
-            printBuildInfo();
-            exit(0);
-        }
-        if (vm.count("help")){
-            std::cout << desc << '\n';
-            exit(0);
-        }
-        po::notify(vm);
-
-    }
-    catch (const po::error &ex){
-        std::cerr << ex.what() << '\n';
-        exit(2);
-    }
+    // delete[] g_norm2_at_step;
+    return convergence_result;
 }
 
 
 int main(int argc, const char *argv[]){
-    std::string simulation_name;
-    char mode;
-    int F;
-    int F_out;
-    int iterations;
-    int relaxation_steps;
-    int device_number;
-    bool requested_multicomponent = false;
-    bool requested_thin_film = false;
-    bool requested_double_precision = false;
-    bool requested_fixed_endpoints = false;
-
-    //Parse line arguments
-    parseArgs(argc, argv, simulation_name, mode, F, F_out, iterations,
-              relaxation_steps, device_number,
-              requested_multicomponent, requested_thin_film,
-              requested_double_precision, requested_fixed_endpoints);
-
 #ifdef MEPGL_DOUBLE_PRECISION
     constexpr bool compiled_double_precision = true;
 #else
     constexpr bool compiled_double_precision = false;
 #endif
 
-    if (relaxation_steps < 1) {
-        std::cerr << "Relaxation steps must be positive.\n";
+    SolverOptions options;
+    try {
+        options = parseSolverOptions(argc, argv);
+        validateSolverOptions(options, compiled_double_precision);
+    } catch (const OptionsError &error) {
+        std::cerr << error.what() << '\n';
         return 2;
     }
-    if (requested_double_precision != compiled_double_precision) {
-        std::cerr << "The requested precision does not match this solver build. "
-                  << "Use the matching mepgl-solver-f32/mepgl-solver-f64 executable.\n";
-        return 2;
-    }
+
+    const std::string &simulation_name = options.simulation_name;
+    char mode = options.mode;
+    const int F = options.frames_in;
+    const int F_out = options.frames_out;
+    const int max_iterations = options.max_iterations;
+    int relaxation_steps = options.relaxation_steps;
+    const int device_number = options.device_number;
+    const bool requested_multicomponent = options.multicomponent;
+    const bool requested_thin_film = options.thin_film;
+    const bool requested_fixed_endpoints = options.fixed_endpoints;
+    const ConvergenceCriteria &convergence = options.convergence;
+    const std::string &convergence_report = options.convergence_report;
     
     // Disabling buffering to printf istantaneouly
     setbuf(stdout, NULL);
@@ -763,8 +728,8 @@ int main(int argc, const char *argv[]){
     // Set the device for the child thread
     cudaSetDevice(device_number);
 
-    loop(stop_flag,
-        iterations, relaxation_steps, F, 
+    ConvergenceResult convergence_result = loop(stop_flag, simulation_name,
+        max_iterations, relaxation_steps, F,
         dev_comp_nn_map, dev_sc_nn_map, 
         dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1,
         dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2,
@@ -772,7 +737,8 @@ int main(int argc, const char *argv[]){
         dev_a, dev_psi_1, dev_psi_2,
         dev_b, dev_j_1, dev_j_2,
         fenergy, s, s_jb,
-        nlcg, mode, requested_multicomponent, requested_fixed_endpoints);
+        nlcg, mode, requested_multicomponent, requested_fixed_endpoints,
+        convergence);
     
     stop_flag = true;
 
@@ -892,6 +858,9 @@ int main(int argc, const char *argv[]){
         j_1, j_2, b,
         fenergy, s, s_jb, requested_multicomponent);
     printf("done.\n");
+
+    writeConvergenceReport(
+        convergence_report, convergence, convergence_result, max_iterations);
 
     // Free GPU memory
     MEPGL_GPU_CHECK(cudaFree(dev_comp_domain));

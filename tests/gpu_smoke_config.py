@@ -9,9 +9,20 @@ dev_number = 0
 double_precision = False
 
 F = np.array([3])
-iterations = np.array([1])
+max_iterations = np.array([3])
 modes = np.array(["S"])
 default_relaxation_step_number = 1
+
+# Deliberately loose criteria exercise the native convergence path and must
+# stop this smoke calculation after its first outer iteration.
+convergence = {
+    "barrier_rtol": 0.0,
+    "barrier_atol": 1e30,
+    "path_rtol": 0.0,
+    "path_atol": 1e30,
+    "min_iterations": 1,
+    "patience": 1,
+}
 
 multicomponent = True
 thin_film = False

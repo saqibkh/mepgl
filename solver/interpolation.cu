@@ -11,7 +11,7 @@
  *
  * N.B.
  * Delta has to be built in column-major format in order to have a linear system to be solved
- * by cusparseSgtsv2 but the fields are stored in row-major format.
+ * by cusparse?gtsv2 but the fields are stored in row-major format.
  *
  * Therefore the computeDelta functions perform an implicit transposition.
  *
@@ -23,12 +23,49 @@
 #include <cmath>
 
 #include <cuda_runtime.h>
-#include <cusparse_v2.h>
+#include <cusparse.h>
 
 #include "gpu_errors.cuh"
 
 #include "real.cuh"
 #include "interpolation.cuh"
+
+namespace {
+
+// cuSPARSE spells its tridiagonal solver once per precision. Overloading on the
+// element type lets the cubic redistribution build against whichever one matches
+// `real`, so the double-precision solver gets cusparseDgtsv2 rather than having
+// the cubic path compiled out from under it. Each build uses one pair and leaves
+// the other unreferenced, hence [[maybe_unused]].
+[[maybe_unused]] inline cusparseStatus_t gtsv2BufferSizeExt(cusparseHandle_t handle, int m, int n,
+                                    const float *dl, const float *d, const float *du,
+                                    const float *B, int ldb, size_t *buffer_size)
+{
+    return cusparseSgtsv2_bufferSizeExt(handle, m, n, dl, d, du, B, ldb, buffer_size);
+}
+
+[[maybe_unused]] inline cusparseStatus_t gtsv2BufferSizeExt(cusparseHandle_t handle, int m, int n,
+                                    const double *dl, const double *d, const double *du,
+                                    const double *B, int ldb, size_t *buffer_size)
+{
+    return cusparseDgtsv2_bufferSizeExt(handle, m, n, dl, d, du, B, ldb, buffer_size);
+}
+
+[[maybe_unused]] inline cusparseStatus_t gtsv2(cusparseHandle_t handle, int m, int n, const float *dl,
+                       const float *d, const float *du, float *B, int ldb,
+                       void *buffer)
+{
+    return cusparseSgtsv2(handle, m, n, dl, d, du, B, ldb, buffer);
+}
+
+[[maybe_unused]] inline cusparseStatus_t gtsv2(cusparseHandle_t handle, int m, int n, const double *dl,
+                       const double *d, const double *du, double *B, int ldb,
+                       void *buffer)
+{
+    return cusparseDgtsv2(handle, m, n, dl, d, du, B, ldb, buffer);
+}
+
+}  // namespace
 
 __device__ inline real sqr(real x) { return x*x; }
 __device__ inline real cub(real x) { return x*x*x; }
@@ -371,8 +408,6 @@ void computeDeltaY(int F, int point_count, real *Delta, real* h, real2 *f){
     Delta[(F-1) + F*idx] = - sqr(h[F-1])*delta_3_end;
 }
 
-#ifndef DOUBLE_PRECISION
-
 __global__
 void generateNewFramesCubic(int point_count, int F, real *h, real *SigmaX, real *SigmaY, real2 *f, real F_new, real2 *f_new){
 
@@ -465,8 +500,8 @@ void redistributeCubic(cusparseHandle_t handle, int point_count,
         size_t bufferSizeInBytesX;
         size_t bufferSizeInBytesY;
 
-        MEPGL_GPU_CHECK(cusparseSgtsv2_bufferSizeExt(handle, F, point_count, dev_dl, dev_d, dev_du, DeltaX, F, &bufferSizeInBytesX));
-        MEPGL_GPU_CHECK(cusparseSgtsv2_bufferSizeExt(handle, F, point_count, dev_dl, dev_d, dev_du, DeltaY, F, &bufferSizeInBytesY));
+        MEPGL_GPU_CHECK(gtsv2BufferSizeExt(handle, F, point_count, dev_dl, dev_d, dev_du, DeltaX, F, &bufferSizeInBytesX));
+        MEPGL_GPU_CHECK(gtsv2BufferSizeExt(handle, F, point_count, dev_dl, dev_d, dev_du, DeltaY, F, &bufferSizeInBytesY));
 
         real* pBufferX = nullptr;
         real* pBufferY = nullptr;
@@ -475,8 +510,8 @@ void redistributeCubic(cusparseHandle_t handle, int point_count,
         MEPGL_GPU_CHECK(cudaMalloc(&pBufferY, bufferSizeInBytesY));
 
         // Solve the system
-        MEPGL_GPU_CHECK(cusparseSgtsv2(handle, F, point_count, dev_dl, dev_d, dev_du, DeltaX, F, pBufferX));
-        MEPGL_GPU_CHECK(cusparseSgtsv2(handle, F, point_count, dev_dl, dev_d, dev_du, DeltaY, F, pBufferY));
+        MEPGL_GPU_CHECK(gtsv2(handle, F, point_count, dev_dl, dev_d, dev_du, DeltaX, F, pBufferX));
+        MEPGL_GPU_CHECK(gtsv2(handle, F, point_count, dev_dl, dev_d, dev_du, DeltaY, F, pBufferY));
         MEPGL_GPU_CHECK(cudaDeviceSynchronize());
         // Now in Delta there is the Sigma matrix, the solution of the linear system
 
@@ -504,5 +539,3 @@ void redistributeCubic(cusparseHandle_t handle, int point_count,
     MEPGL_GPU_CHECK(cudaFree(DeltaX));
     MEPGL_GPU_CHECK(cudaFree(DeltaY));
 }
-
-#endif

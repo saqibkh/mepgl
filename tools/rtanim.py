@@ -2,13 +2,30 @@
 
 """
 Real time plotter for mepgl.
+
+Follows the free-energy trace a running solver refreshes every outer iteration:
+
+    rtanim.py <simulation-name> [--workdir DIR]
 """
 
+import argparse
 from importlib.resources import files
+from pathlib import Path
 
 import numpy as np
 from matplotlib import pyplot as plt
 from matplotlib.animation import FuncAnimation
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("simulation", help="Name of the running simulation")
+parser.add_argument(
+    "--workdir",
+    type=Path,
+    default=Path("."),
+    help="Working directory containing simulations/ (default: the current directory)",
+)
+arguments = parser.parse_args()
+energy_path = arguments.workdir / "simulations" / arguments.simulation / "energy.csv"
 
 plt.style.use(str(files("mepgl").joinpath("mepgl.mplstyle")))
 
@@ -21,6 +38,7 @@ fig, ax = plt.subplots(figsize=(4, 3), dpi = 200)
 line, = ax.plot([], [], "-+")
 ax.set_xlabel(r"$s$")
 ax.set_ylabel(r"$F(s)$")
+fig.canvas.manager.set_window_title(f"mepgl: {arguments.simulation}")
 
 axin = ax.inset_axes([0.80, 0.80, 0.20, 0.20])
 linein, = axin.plot(np.arange(history_N), fn_history, "-")
@@ -35,7 +53,7 @@ def update_frame(frame):
 
     # Try to read new data
     try:
-        e_new = np.loadtxt("energy.csv", delimiter=",")
+        e_new = np.loadtxt(energy_path, delimiter=",")
     except (OSError, ValueError):
         e_new = None
     

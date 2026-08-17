@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <experimental/filesystem>
+#include <fstream>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -14,9 +15,14 @@ namespace fs = std::experimental::filesystem;
 
 namespace {
 
+std::string simulationPath(const std::string &simulation_name)
+{
+    return "./simulations/" + simulation_name + "/";
+}
+
 std::string inputPath(const std::string &simulation_name)
 {
-    return "./simulations/" + simulation_name + "/input_data/";
+    return simulationPath(simulation_name) + "input_data/";
 }
 
 void requireGridShape(const cnpy::NpyArray &array, unsigned int Nx,
@@ -49,22 +55,31 @@ GridGeometry loadGridGeometry(const std::string &simulation_name)
     const unsigned int Nx = static_cast<unsigned int>(x_arr.shape[1]);
     const real *x = x_arr.data<real>();
     const real *y = y_arr.data<real>();
-    const real dx = x[1] - x[0];
-    const real dy = y[Nx] - y[0];
+    // Derive the spacing from the full axis span. A single adjacent difference
+    // loses precision to cancellation when the coordinates are large compared to
+    // the spacing, which biases both this check and the finite differences.
+    const real x_span = x[Nx - 1] - x[0];
+    const real y_span = y[static_cast<size_t>(Nx) * (Ny - 1)] - y[0];
+    const real dx = x_span / static_cast<real>(Nx - 1);
+    const real dy = y_span / static_cast<real>(Ny - 1);
     if (!(dx > 0) || !(dy > 0)) {
         throw std::runtime_error("grid coordinates must increase along x and y");
     }
 
-    const real tolerance = 32 * std::numeric_limits<real>::epsilon();
+    // Reconstructing a coordinate as x[0] + ix * dx accumulates the rounding
+    // error of dx along the axis, so the tolerance must scale with the grid
+    // extent rather than with a single coordinate. Genuine non-uniformity is
+    // O(dx), which stays far above this bound for any practical mesh.
+    const real epsilon = std::numeric_limits<real>::epsilon();
+    const real x_tolerance = 32 * epsilon * std::max<real>(1, std::abs(x[0]) + x_span);
+    const real y_tolerance = 32 * epsilon * std::max<real>(1, std::abs(y[0]) + y_span);
     for (unsigned int iy = 0; iy < Ny; ++iy) {
         for (unsigned int ix = 0; ix < Nx; ++ix) {
             const size_t idx = ix + Nx * iy;
             const real expected_x = x[0] + ix * dx;
             const real expected_y = y[0] + iy * dy;
-            const real x_scale = std::max<real>(1, std::abs(expected_x));
-            const real y_scale = std::max<real>(1, std::abs(expected_y));
-            if (std::abs(x[idx] - expected_x) > tolerance * x_scale ||
-                std::abs(y[idx] - expected_y) > tolerance * y_scale) {
+            if (std::abs(x[idx] - expected_x) > x_tolerance ||
+                std::abs(y[idx] - expected_y) > y_tolerance) {
                 throw std::runtime_error(
                     "x.npy and y.npy must define a uniform Cartesian (Ny, Nx) mesh");
             }
@@ -268,4 +283,28 @@ void saveStats(std::string simulation_name, unsigned int F, unsigned int itermax
     fs::create_directories(path);
     cnpy::npy_save(path + "-energy.npy", fenergy, {F, itermax}, "w");
     cnpy::npy_save(path + "-g_norm2.npy", g_norm2, {F, itermax}, "w");
+}
+
+void saveEnergyTrace(const std::string &simulation_name, const real *fenergy,
+                     unsigned int F)
+{
+    const std::string path = simulationPath(simulation_name);
+    fs::create_directories(path);
+
+    // The trace is rewritten every outer iteration while a reader may be
+    // polling it, so stage it and rename: the reader then sees either the
+    // previous or the current path, never a half-written one.
+    const std::string final_path = path + "energy.csv";
+    const std::string staged_path = final_path + ".tmp";
+    {
+        std::ofstream output(staged_path);
+        output << std::scientific;
+        for (unsigned int n = 0; n + 1 < F; ++n) {
+            output << fenergy[n] << ",";
+        }
+        if (F > 0) {
+            output << fenergy[F - 1];
+        }
+    }
+    fs::rename(staged_path, final_path);
 }
