@@ -32,7 +32,7 @@ if os.path.exists(simdir+"output_data_bak"):
 shutil.copytree(simdir+"output_data", simdir+"output_data_bak", )
 
 d = []
-for (dirpath, dirnames, filenames) in os.walk(simdir+"output_data"):
+for (_dirpath, dirnames, _filenames) in os.walk(simdir+"output_data"):
     d.extend(dirnames)
     break
 

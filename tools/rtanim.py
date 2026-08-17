@@ -4,10 +4,11 @@
 Real time plotter for mepgl.
 """
 
+from importlib.resources import files
+
 import numpy as np
 from matplotlib import pyplot as plt
 from matplotlib.animation import FuncAnimation
-from importlib.resources import files
 
 plt.style.use(str(files("mepgl").joinpath("mepgl.mplstyle")))
 
@@ -35,7 +36,7 @@ def update_frame(frame):
     # Try to read new data
     try:
         e_new = np.loadtxt("energy.csv", delimiter=",")
-    except:
+    except (OSError, ValueError):
         e_new = None
     
     # Save data if succesfully loaded

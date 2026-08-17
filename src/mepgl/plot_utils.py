@@ -236,7 +236,7 @@ def plot_single(x, y, fenergy, psi_abs, b, j_x, j_y):
     divider = make_axes_locatable(ax[0])
     cax = divider.append_axes("right", size="5%", pad=0.1)
 
-    cbar = fig.colorbar(im, cax=cax, format="%1.1f", ticks=np.linspace(0, 1, 3))
+    fig.colorbar(im, cax=cax, format="%1.1f", ticks=np.linspace(0, 1, 3))
 
     # levels = np.linspace(0, b.max(), 40)
     levels = np.linspace(np.nanmin(b), np.nanmax(b), 40)
@@ -247,9 +247,7 @@ def plot_single(x, y, fenergy, psi_abs, b, j_x, j_y):
     cax = divider.append_axes("right", size="5%", pad=0.1)
 
     # cbar = fig.colorbar(im, cax=cax, format="%1.1f", ticks=np.linspace(0,b.max(),3))
-    cbar = fig.colorbar(
-        im, cax=cax, format="%1.1f", ticks=np.linspace(np.nanmin(b), np.nanmax(b), 3)
-    )
+    fig.colorbar(im, cax=cax, format="%1.1f", ticks=np.linspace(np.nanmin(b), np.nanmax(b), 3))
 
     nx, ny = x.shape
     delta = max(1, int(nx / 32))
@@ -721,9 +719,7 @@ def pseudospin_plot(x, y, psi_abs_1, psi_abs_2, theta_12):
 
     divider = make_axes_locatable(ax)
     cax = divider.append_axes("right", size="5%", pad=0.1)
-    cbar = fig.colorbar(
-        im, cax=cax, format="%1.1f", ticks=np.linspace(-1, 1, 3), label=r"$S_z$"
-    )
+    fig.colorbar(im, cax=cax, format="%1.1f", ticks=np.linspace(-1, 1, 3), label=r"$S_z$")
 
     ax.set_xlabel(r"$x$")
     ax.set_ylabel(r"$y$")
@@ -760,8 +756,6 @@ def pseudospin_plot_3D(x, y, psi_abs_1, psi_abs_2, theta_12):
     U = uniform_filter(Sx, delta)[nx // 2 :: delta, ny // 4 : -ny // 4 : delta]
     V = uniform_filter(Sy, delta)[nx // 2 :: delta, ny // 4 : -ny // 4 : delta]
     W = uniform_filter(Sz, delta)[nx // 2 :: delta, ny // 4 : -ny // 4 : delta]
-
-    L = np.sqrt(U ** 2 + V ** 2 + W ** 2)
 
     ax.quiver(X, Y, 0, U, V, W)
     ax.set_zlim([-2, 2])

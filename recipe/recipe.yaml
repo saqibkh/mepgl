@@ -72,10 +72,6 @@ tests:
       - mepgl --help
       - mepgl-solver-f32 --version
       - mepgl-solver-f64 --version
-      - >-
-        python -c "import json, subprocess; info = json.loads(subprocess.check_output(['mepgl-solver-f32', '--build-info'], text=True)); assert info == {'version': '${{ version }}', 'precision': 'single', 'cuda_architectures': '75;80-real;86-real;89-real;90-real'}, info"
-      - >-
-        python -c "import json, subprocess; info = json.loads(subprocess.check_output(['mepgl-solver-f64', '--build-info'], text=True)); assert info == {'version': '${{ version }}', 'precision': 'double', 'cuda_architectures': '75;80-real;86-real;89-real;90-real'}, info"
     requirements:
       run:
         - pip

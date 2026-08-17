@@ -25,7 +25,7 @@
 #include <cuda_runtime.h>
 #include <cusparse_v2.h>
 
-#include "cuda_errors.cuh"
+#include "gpu_errors.cuh"
 
 #include "real.cuh"
 #include "interpolation.cuh"
@@ -143,28 +143,28 @@ __host__
 void arcLength(int N, int F, real *s, real2 *dev_a, real2 *dev_psi_1,  real2 *dev_psi_2, bool multicomponent){
 
     // Setting to zero s vector
-    checkCudaErrors(cudaMemset(s, 0, F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMemset(s, 0, F*sizeof(real)));
 
     // Filling s with delta_s^2
     arcLengthParametrization<<< dim3(N, F), dim3(N, 1) >>>(N, F, dev_a, dev_psi_1, dev_psi_2, s, multicomponent);
-    checkCudaErrors(cudaDeviceSynchronize());
+    MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
     computeArcLength <<< 1,1 >>>(F, s);
-    checkCudaErrors(cudaDeviceSynchronize());
+    MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 }
 
 __host__
 void arcLengthJB(int N, int F, real *s_jb, real *b, real2 *j_1, real2 *j_2, bool multicomponent){
 
     // Setting to zero s vector
-    checkCudaErrors(cudaMemset(s_jb, 0, F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMemset(s_jb, 0, F*sizeof(real)));
 
     // Filling s with delta_s^2
     arcLengthParametrizationJB<<< dim3(N, F), dim3(N, 1) >>>(N, F, b, j_1, j_2, s_jb, multicomponent);
-    checkCudaErrors(cudaDeviceSynchronize());
+    MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
     computeArcLength <<< 1,1 >>>(F, s_jb);
-    checkCudaErrors(cudaDeviceSynchronize());
+    MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 }
 
 __host__
@@ -172,16 +172,16 @@ void arcLengthAbsGrad(int N, int F, real *s_ag, real *dev_psi_1_abs, real2 *dev_
                                                  real *dev_psi_2_abs, real2 *dev_cd_2, bool multicomponent){
 
     // Setting to zero s vector
-    checkCudaErrors(cudaMemset(s_ag, 0, F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMemset(s_ag, 0, F*sizeof(real)));
 
     // Filling s with delta_s^2
     arcLengthParametrizationAbsGrad<<< dim3(N, F), dim3(N, 1) >>>(N, F, dev_psi_1_abs, dev_cd_1,
                                                                         dev_psi_2_abs, dev_cd_2,
                                                                         s_ag, multicomponent);
-    checkCudaErrors(cudaDeviceSynchronize());
+    MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
     computeArcLength <<< 1,1 >>>(F, s_ag);
-    checkCudaErrors(cudaDeviceSynchronize());
+    MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 }
 
 /*********************** Redistribution code ********************************/
@@ -246,7 +246,7 @@ void redistributeLinear(cusparseHandle_t handle, int N,
         const int gridSize = (int)((N*N)/1024 + 1);
 
         generateNewFramesLinear <<< gridSize, 1024 >>> (N, F, s, f, F_new, f_new);
-        checkCudaErrors(cudaDeviceSynchronize());
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
     };
 
@@ -431,19 +431,19 @@ void redistributeCubic(cusparseHandle_t handle, int N,
     real *dev_d  = nullptr;
     real *dev_du = nullptr;
 
-    checkCudaErrors(cudaMalloc(&dev_h,  F*sizeof(real))); 
-    checkCudaErrors(cudaMalloc(&dev_d,  F*sizeof(real))); 
-    checkCudaErrors(cudaMalloc(&dev_dl, F*sizeof(real)));
-    checkCudaErrors(cudaMalloc(&dev_du, F*sizeof(real))); 
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_h,  F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_d,  F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_dl, F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_du, F*sizeof(real)));
 
     buildHMatrix<<< 1, F >>>(F, s, dev_h, dev_dl, dev_d, dev_du);
-    checkCudaErrors(cudaDeviceSynchronize());
+    MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
     // Allocate space for Delta Matrix 
     real *DeltaX = nullptr;
-    checkCudaErrors(cudaMalloc(&DeltaX, F*N*N*sizeof(real))); 
+    MEPGL_GPU_CHECK(cudaMalloc(&DeltaX, F*N*N*sizeof(real)));
     real *DeltaY = nullptr;
-    checkCudaErrors(cudaMalloc(&DeltaY, F*N*N*sizeof(real))); 
+    MEPGL_GPU_CHECK(cudaMalloc(&DeltaY, F*N*N*sizeof(real)));
 
     // Define a function which redistribute the images for each field
     auto redistributeField = [&] (real2 *f, real2 *f_new) -> void {
@@ -453,34 +453,34 @@ void redistributeCubic(cusparseHandle_t handle, int N,
         // Compute Delta matrix
         computeDeltaX <<< gridSize, 1024 >>> (F, N, DeltaX, dev_h, f);
         computeDeltaY <<< gridSize, 1024 >>> (F, N, DeltaY, dev_h, f);
-        checkCudaErrors(cudaDeviceSynchronize());
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
         // Estimate requested buffer size and allocate it
         size_t bufferSizeInBytesX;
         size_t bufferSizeInBytesY;
         
-        checkCudaErrors(cusparseSgtsv2_bufferSizeExt(handle, F, N*N, dev_dl, dev_d, dev_du, DeltaX, F, &bufferSizeInBytesX));
-        checkCudaErrors(cusparseSgtsv2_bufferSizeExt(handle, F, N*N, dev_dl, dev_d, dev_du, DeltaY, F, &bufferSizeInBytesY));
+        MEPGL_GPU_CHECK(cusparseSgtsv2_bufferSizeExt(handle, F, N*N, dev_dl, dev_d, dev_du, DeltaX, F, &bufferSizeInBytesX));
+        MEPGL_GPU_CHECK(cusparseSgtsv2_bufferSizeExt(handle, F, N*N, dev_dl, dev_d, dev_du, DeltaY, F, &bufferSizeInBytesY));
 
         real* pBufferX = nullptr;
         real* pBufferY = nullptr;
         
-        checkCudaErrors(cudaMalloc(&pBufferX, bufferSizeInBytesX)); 
-        checkCudaErrors(cudaMalloc(&pBufferY, bufferSizeInBytesY)); 
+        MEPGL_GPU_CHECK(cudaMalloc(&pBufferX, bufferSizeInBytesX));
+        MEPGL_GPU_CHECK(cudaMalloc(&pBufferY, bufferSizeInBytesY));
 
         // Solve the system
-        checkCudaErrors(cusparseSgtsv2(handle, F, N*N, dev_dl, dev_d, dev_du, DeltaX, F, pBufferX));
-        checkCudaErrors(cusparseSgtsv2(handle, F, N*N, dev_dl, dev_d, dev_du, DeltaY, F, pBufferY));
-        checkCudaErrors(cudaDeviceSynchronize());
+        MEPGL_GPU_CHECK(cusparseSgtsv2(handle, F, N*N, dev_dl, dev_d, dev_du, DeltaX, F, pBufferX));
+        MEPGL_GPU_CHECK(cusparseSgtsv2(handle, F, N*N, dev_dl, dev_d, dev_du, DeltaY, F, pBufferY));
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
         // Now in Delta there is the Sigma matrix, the solution of the linear system
 
         // Generate new fields
         generateNewFramesCubic <<< gridSize, 1024 >>> (N, F, dev_h, DeltaX, DeltaY, f, F_new, f_new);
-        checkCudaErrors(cudaDeviceSynchronize());
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
         // Release buffer
-        checkCudaErrors(cudaFree(pBufferX));
-        checkCudaErrors(cudaFree(pBufferY)); 
+        MEPGL_GPU_CHECK(cudaFree(pBufferX));
+        MEPGL_GPU_CHECK(cudaFree(pBufferY));
     };
 
     // Apply the above function
@@ -491,12 +491,12 @@ void redistributeCubic(cusparseHandle_t handle, int N,
     }
 
     // Cleaning
-    checkCudaErrors(cudaFree(dev_h)); 
-    checkCudaErrors(cudaFree(dev_d)); 
-    checkCudaErrors(cudaFree(dev_dl));
-    checkCudaErrors(cudaFree(dev_du));  
-    checkCudaErrors(cudaFree(DeltaX));
-    checkCudaErrors(cudaFree(DeltaY));  
+    MEPGL_GPU_CHECK(cudaFree(dev_h));
+    MEPGL_GPU_CHECK(cudaFree(dev_d));
+    MEPGL_GPU_CHECK(cudaFree(dev_dl));
+    MEPGL_GPU_CHECK(cudaFree(dev_du));
+    MEPGL_GPU_CHECK(cudaFree(DeltaX));
+    MEPGL_GPU_CHECK(cudaFree(DeltaY));
 }   
 
 #endif

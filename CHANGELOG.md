@@ -11,6 +11,12 @@ All notable changes to MEPGL are documented in this file.
   relaxing the interior of the string. Solver build metadata advertises the
   capability so the frontend rejects an older incompatible native executable.
 
+### Changed
+
+- Replace the NVIDIA CUDA Samples-derived error helper with a small,
+  independently implemented wrapper around the public CUDA Runtime and
+  cuSPARSE error-reporting APIs.
+
 ## [3.0] - 2026-08-14
 
 This development line is intended for MEPGL 3.0.

@@ -3,7 +3,7 @@
  ************************************************************/
  
 #include "parallel_sum.cuh"
-#include "cuda_errors.cuh"
+#include "gpu_errors.cuh"
 
 /***************************************** Sum over a collection of real array ******************************************/
 namespace parallel_sum{
@@ -49,13 +49,13 @@ namespace parallel_sum{
     void sumArrayF(real* dev_array, real* dev_results, int F, const int arraySize){  
         // Create a buffer of dimension F*gridSizeX
         real* dev_out;
-        checkCudaErrors(cudaMalloc(&dev_out, F*gridSizeX*sizeof(real)));
+        MEPGL_GPU_CHECK(cudaMalloc(&dev_out, F*gridSizeX*sizeof(real)));
             
         sumMultiBlockF<<<dim3(gridSizeX, F), dim3(blockSizeX, 1)>>>(dev_array, arraySize, dev_out);    // dev_out now holds the partial results
-        checkCudaErrors(cudaDeviceSynchronize());
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
         
         sumMultiBlockF<<< dim3(1, F), dim3(blockSizeX, 1)>>>(dev_out, gridSizeX, dev_out);   // dev_out[n*F] now hold the final results
-        checkCudaErrors(cudaDeviceSynchronize());
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
         
         // Copy the results
         for(int n = 0; n<F; n++){
@@ -63,7 +63,7 @@ namespace parallel_sum{
         }
 
         // Free memory
-        checkCudaErrors(cudaFree(dev_out));
+        MEPGL_GPU_CHECK(cudaFree(dev_out));
     }
 
     /***************************************** Sum over a collection of real2 array ******************************************/
@@ -120,13 +120,13 @@ namespace parallel_sum{
     void sumArrayF2(real2* dev_array, real2* dev_results, int F, const int arraySize){  
         // Create a buffer of dimension F*gridSizeX
         real2* dev_out;
-        checkCudaErrors(cudaMalloc(&dev_out, F*gridSizeX*sizeof(real2)));
+        MEPGL_GPU_CHECK(cudaMalloc(&dev_out, F*gridSizeX*sizeof(real2)));
             
         sumMultiBlockF2<<<dim3(gridSizeX, F), dim3(blockSizeX, 1)>>>(dev_array, arraySize, dev_out); // dev_out now holds the partial results
-        checkCudaErrors(cudaDeviceSynchronize());
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
         
         sumMultiBlockF2<<< dim3(1, F), dim3(blockSizeX, 1)>>>(dev_out, gridSizeX, dev_out);    // dev_out[n*F] now hold the final results
-        checkCudaErrors(cudaDeviceSynchronize());
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
         
         // Copy the results
         for(int n = 0; n<F; n++){
@@ -135,7 +135,7 @@ namespace parallel_sum{
         }
 
         // Free memory
-        checkCudaErrors(cudaFree(dev_out));
+        MEPGL_GPU_CHECK(cudaFree(dev_out));
     }
 
     /***************************************** Sum over a collection of real2 array ******************************************/
@@ -201,13 +201,13 @@ namespace parallel_sum{
     void sumArrayF4(real4* dev_array, real4* dev_results, int F, const int arraySize){  
         // Create a buffer of dimension F*gridSizeX
         real4* dev_out;
-        checkCudaErrors(cudaMalloc(&dev_out, F*gridSizeX*sizeof(real4)));
+        MEPGL_GPU_CHECK(cudaMalloc(&dev_out, F*gridSizeX*sizeof(real4)));
             
         sumMultiBlockF4<<<dim3(gridSizeX, F), dim3(blockSizeX, 1)>>>(dev_array, arraySize, dev_out);   // dev_out now holds the partial results
-        checkCudaErrors(cudaDeviceSynchronize());
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
         sumMultiBlockF4<<< dim3(1, F), dim3(blockSizeX, 1)>>>(dev_out, gridSizeX, dev_out);   // dev_out[n*F] now hold the final results
-        checkCudaErrors(cudaDeviceSynchronize());
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
         
         // Copy the results
         for(int n = 0; n<F; n++){
@@ -218,7 +218,7 @@ namespace parallel_sum{
         }
 
         // Free memory
-        checkCudaErrors(cudaFree(dev_out));
+        MEPGL_GPU_CHECK(cudaFree(dev_out));
     }
 }
 

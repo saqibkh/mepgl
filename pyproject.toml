@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=9"]
+dev = ["pytest>=9", "ruff>=0.14"]
 
 [project.scripts]
 mepgl = "mepgl.cli:main"
@@ -46,6 +46,17 @@ minversion = "9.0"
 addopts = ["-q"]
 testpaths = ["tests"]
 
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = ["solver/build"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["mepgl"]
+
 [tool.pixi.workspace]
 channels = ["conda-forge"]
 platforms = ["linux-64"]
@@ -63,6 +74,7 @@ ninja = "*"
 numpy = "*"
 python-build = "*"
 pytest = ">=9"
+ruff = ">=0.14"
 scipy = "*"
 setuptools = ">=77"
 tqdm = "*"
@@ -75,12 +87,14 @@ mepgl = {path = ".", editable = true}
 
 [tool.pixi.tasks]
 python-check = {cmd = "python -m compileall -q src examples tests tools", description = "Compile-check Python sources, tests, and tools"}
+lint = {cmd = "ruff check src examples tests tools", description = "Lint Python sources, tests, and tools with ruff"}
+format = {cmd = "ruff format src examples tests tools", description = "Format Python sources, tests, and tools with ruff"}
 test = {cmd = "python -m pytest", description = "Run Python tests"}
 build = {cmd = "./build.sh --cuda-architectures 89", cwd = "solver", description = "Build the release single- and double-precision CUDA solvers for this GPU"}
 build-debug = {cmd = "./build.sh --debug --cuda-architectures 89", cwd = "solver", description = "Build the debug single- and double-precision CUDA solvers for this GPU"}
 run = {cmd = "mepgl run examples/two_component_vortex_entry.py --solver solver/build/cmake/release/mepgl-solver-f32", description = "Run the two-component vortex-entry example with the already-built solver"}
 gpu-check = {cmd = "mepgl run tests/gpu_smoke_config.py --workdir build/gpu-smoke --solver solver/build/cmake/release/mepgl-solver-f32 && python tests/validate_gpu_smoke.py build/gpu-smoke/simulations/mepgl_smoke/output_data", depends-on = ["build", "python-check"], description = "Build, run, post-process, and validate the GPU smoke simulation"}
-check = {depends-on = ["build", "python-check", "test"], description = "Test Python and build the CUDA solver"}
+check = {depends-on = ["build", "python-check", "lint", "test"], description = "Test Python and build the CUDA solver"}
 python-package = {cmd = "python -m build --no-isolation --outdir build/packages", description = "Build the Python wheel and source distribution"}
 conda-package = {cmd = "pixi publish --clean --force --path recipe/recipe.yaml --target-dir build/conda --build-dir $PIXI_PROJECT_ROOT/build/pixi-build", description = "Build the complete linux-64 Conda package locally"}
-release-check = {depends-on = ["python-check", "test", "python-package", "conda-package"], description = "Run Python checks and build both package formats"}
+release-check = {depends-on = ["python-check", "lint", "test", "python-package", "conda-package"], description = "Run Python checks and build both package formats"}

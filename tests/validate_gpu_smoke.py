@@ -1,7 +1,7 @@
 """Validate numerical output from the small GPU smoke simulation."""
 
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import numpy as np
 

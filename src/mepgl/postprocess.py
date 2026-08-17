@@ -228,8 +228,8 @@ else:
 
 for n in tqdm(range(F)):
 
-    str_n = '{:03d}'.format(n)
-     
+    str_n = f"{n:03d}"
+
     # complex_plot(x, y, psi_abs_1[n]*sc_mask, psi_theta_1[n]*sc_mask)
     # plt.savefig(plot_dir + f"psi_1/{str_n }-psi_1.png", bbox_inches="tight")
     # plt.close()    

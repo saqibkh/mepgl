@@ -19,7 +19,7 @@
 
 #include <cusparse_v2.h>
 
-#include "cuda_errors.cuh"
+#include "gpu_errors.cuh"
 #include "build_config.hpp"
 
 #include "real.cuh"
@@ -71,89 +71,89 @@ void loop( bool &stop_flag,
     // Stuff for linesearch
     real4 *poly_coeff = nullptr;
     real *alpha = nullptr;
-    checkCudaErrors(cudaMallocManaged(&poly_coeff, F*sizeof(real4)));
-    checkCudaErrors(cudaMallocManaged(&alpha, F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMallocManaged(&poly_coeff, F*sizeof(real4)));
+    MEPGL_GPU_CHECK(cudaMallocManaged(&alpha, F*sizeof(real)));
 
     // Norm squared of gradient
     real *g_norm2 = nullptr;
     real *g_norm2_old = nullptr;    
     real *g_delta_g = nullptr;    
-    checkCudaErrors(cudaMallocManaged(&g_norm2, F*sizeof(real)));
-    checkCudaErrors(cudaMallocManaged(&g_norm2_old, F*sizeof(real)));
-    checkCudaErrors(cudaMallocManaged(&g_delta_g, F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMallocManaged(&g_norm2, F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMallocManaged(&g_norm2_old, F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMallocManaged(&g_delta_g, F*sizeof(real)));
         
     // Buffer for interpolation
     real2 *dev_a_new = nullptr; 
     real2 *dev_psi_1_new = nullptr;
     real2 *dev_psi_2_new = nullptr;
-    checkCudaErrors(cudaMalloc(&dev_a_new, F*N*N*sizeof(real2)));
-    checkCudaErrors(cudaMalloc(&dev_psi_1_new, F*N*N*sizeof(real2)));
-    checkCudaErrors(cudaMalloc(&dev_psi_2_new, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_a_new, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_1_new, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_2_new, F*N*N*sizeof(real2)));
 
     // Gradient
     real2 *dev_a_g =  nullptr;
     real2 *dev_psi_1_g =  nullptr;
     real2 *dev_psi_2_g =  nullptr;
-    checkCudaErrors(cudaMalloc(&dev_a_g, F*N*N*sizeof(real2)));
-    checkCudaErrors(cudaMalloc(&dev_psi_1_g, F*N*N*sizeof(real2)));
-    checkCudaErrors(cudaMalloc(&dev_psi_2_g, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_a_g, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_1_g, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_2_g, F*N*N*sizeof(real2)));
 
     real2 *dev_a_g_old =  nullptr;
     real2 *dev_psi_1_g_old =  nullptr;
     real2 *dev_psi_2_g_old =  nullptr;
-    checkCudaErrors(cudaMalloc(&dev_a_g_old, F*N*N*sizeof(real2)));
-    checkCudaErrors(cudaMalloc(&dev_psi_1_g_old, F*N*N*sizeof(real2)));
-    checkCudaErrors(cudaMalloc(&dev_psi_2_g_old, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_a_g_old, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_1_g_old, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_2_g_old, F*N*N*sizeof(real2)));
     
     real2 *dev_a_d =  nullptr;
     real2 *dev_psi_1_d =  nullptr;
     real2 *dev_psi_2_d =  nullptr;
-    checkCudaErrors(cudaMalloc(&dev_a_d, F*N*N*sizeof(real2)));
-    checkCudaErrors(cudaMalloc(&dev_psi_1_d, F*N*N*sizeof(real2)));
-    checkCudaErrors(cudaMalloc(&dev_psi_2_d, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_a_d, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_1_d, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_2_d, F*N*N*sizeof(real2)));
 
     real *dev_g_norm2_density = nullptr;
     real *dev_g_delta_g_density = nullptr;
-    checkCudaErrors(cudaMalloc(&dev_g_norm2_density,F*N*N*sizeof(real)));
-    checkCudaErrors(cudaMalloc(&dev_g_delta_g_density,F*N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_g_norm2_density,F*N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_g_delta_g_density,F*N*N*sizeof(real)));
 
     real4 *dev_poly_coeff_density = nullptr;
     real  *dev_fenergy_density = nullptr;    
-    checkCudaErrors(cudaMalloc(&dev_poly_coeff_density, F*N*N*sizeof(real4)));
-    checkCudaErrors(cudaMalloc(&dev_fenergy_density, F*N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_poly_coeff_density, F*N*N*sizeof(real4)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_fenergy_density, F*N*N*sizeof(real)));
 
     real *dev_prime_norm2_buffer = nullptr;
     real *dev_g_dot_prime_buffer = nullptr;
-    checkCudaErrors(cudaMalloc(&dev_prime_norm2_buffer, F*N*N*sizeof(real)));
-    checkCudaErrors(cudaMalloc(&dev_g_dot_prime_buffer, F*N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_prime_norm2_buffer, F*N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_g_dot_prime_buffer, F*N*N*sizeof(real)));
 
     real *prime_norm2 = nullptr;
     real *g_dot_prime = nullptr;
-    checkCudaErrors(cudaMallocManaged(&prime_norm2, F*sizeof(real)));
-    checkCudaErrors(cudaMallocManaged(&g_dot_prime, F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMallocManaged(&prime_norm2, F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMallocManaged(&g_dot_prime, F*sizeof(real)));
 
     real *dev_psi_abs_1 = nullptr;
     real *dev_psi_abs_2 = nullptr;
-    checkCudaErrors(cudaMalloc(&dev_psi_abs_1, F*N*N*sizeof(real)));
-    checkCudaErrors(cudaMalloc(&dev_psi_abs_2, F*N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_abs_1, F*N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_abs_2, F*N*N*sizeof(real)));
 
     real2 *dev_cd_1 = nullptr;
     real2 *dev_cd_2 = nullptr;
-    checkCudaErrors(cudaMalloc(&dev_cd_1, F*N*N*sizeof(real2)));
-    checkCudaErrors(cudaMalloc(&dev_cd_2, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_cd_1, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_cd_2, F*N*N*sizeof(real2)));
    
     /****************************** INITIALIZATION *********************************/
 
     // Initialize to zero gradient and direction
-    checkCudaErrors(cudaMemset(dev_a_g, 0, F*N*N*sizeof(real2))); 	
-    checkCudaErrors(cudaMemset(dev_psi_1_g, 0, F*N*N*sizeof(real2))); 	
-    checkCudaErrors(cudaMemset(dev_psi_2_g, 0, F*N*N*sizeof(real2))); 	
-    checkCudaErrors(cudaMemset(dev_a_g_old, 0, F*N*N*sizeof(real2))); 	
-    checkCudaErrors(cudaMemset(dev_psi_1_g_old, 0, F*N*N*sizeof(real2))); 	
-    checkCudaErrors(cudaMemset(dev_psi_2_g_old, 0, F*N*N*sizeof(real2)));	
-    checkCudaErrors(cudaMemset(dev_a_d, 0, F*N*N*sizeof(real2))); 	  	
-    checkCudaErrors(cudaMemset(dev_psi_1_d, 0, F*N*N*sizeof(real2)));  	
-    checkCudaErrors(cudaMemset(dev_psi_2_d, 0, F*N*N*sizeof(real2))); 
+    MEPGL_GPU_CHECK(cudaMemset(dev_a_g, 0, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMemset(dev_psi_1_g, 0, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMemset(dev_psi_2_g, 0, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMemset(dev_a_g_old, 0, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMemset(dev_psi_1_g_old, 0, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMemset(dev_psi_2_g_old, 0, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMemset(dev_a_d, 0, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMemset(dev_psi_1_d, 0, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMemset(dev_psi_2_d, 0, F*N*N*sizeof(real2)));
 
     // real *fenergy_at_step = new real[F*iterations];
     // real *g_norm2_at_step = new real[F*iterations];    
@@ -232,9 +232,9 @@ void loop( bool &stop_flag,
             redistributeLinear(handle, N, F, S, dev_a, dev_psi_1, dev_psi_2,
                                          F, dev_a_new, dev_psi_1_new, dev_psi_2_new, multicomponent);
     
-            // checkCudaErrors(cudaMemcpy(dev_a_new, dev_a, F*N*N*sizeof(real2), cudaMemcpyDeviceToDevice));
-            // checkCudaErrors(cudaMemcpy(dev_psi_1_new, dev_psi_1, F*N*N*sizeof(real2), cudaMemcpyDeviceToDevice));
-            // checkCudaErrors(cudaMemcpy(dev_psi_2_new, dev_psi_2, F*N*N*sizeof(real2), cudaMemcpyDeviceToDevice));
+            // MEPGL_GPU_CHECK(cudaMemcpy(dev_a_new, dev_a, F*N*N*sizeof(real2), cudaMemcpyDeviceToDevice));
+            // MEPGL_GPU_CHECK(cudaMemcpy(dev_psi_1_new, dev_psi_1, F*N*N*sizeof(real2), cudaMemcpyDeviceToDevice));
+            // MEPGL_GPU_CHECK(cudaMemcpy(dev_psi_2_new, dev_psi_2, F*N*N*sizeof(real2), cudaMemcpyDeviceToDevice));
 
             real2* temp_a = dev_a;
             dev_a = dev_a_new;
@@ -380,32 +380,32 @@ void loop( bool &stop_flag,
         }    
     }
 
-    checkCudaErrors(cudaFree(dev_a_new));
-    checkCudaErrors(cudaFree(dev_psi_1_new));
-    checkCudaErrors(cudaFree(dev_psi_2_new));
+    MEPGL_GPU_CHECK(cudaFree(dev_a_new));
+    MEPGL_GPU_CHECK(cudaFree(dev_psi_1_new));
+    MEPGL_GPU_CHECK(cudaFree(dev_psi_2_new));
 
-    checkCudaErrors(cudaFree(dev_a_g));
-    checkCudaErrors(cudaFree(dev_psi_1_g));
-    checkCudaErrors(cudaFree(dev_psi_2_g));
+    MEPGL_GPU_CHECK(cudaFree(dev_a_g));
+    MEPGL_GPU_CHECK(cudaFree(dev_psi_1_g));
+    MEPGL_GPU_CHECK(cudaFree(dev_psi_2_g));
 
-    checkCudaErrors(cudaFree(dev_a_g_old));
-    checkCudaErrors(cudaFree(dev_psi_1_g_old));
-    checkCudaErrors(cudaFree(dev_psi_2_g_old));
+    MEPGL_GPU_CHECK(cudaFree(dev_a_g_old));
+    MEPGL_GPU_CHECK(cudaFree(dev_psi_1_g_old));
+    MEPGL_GPU_CHECK(cudaFree(dev_psi_2_g_old));
     
-    checkCudaErrors(cudaFree(dev_a_d));
-    checkCudaErrors(cudaFree(dev_psi_1_d));
-    checkCudaErrors(cudaFree(dev_psi_2_d));
+    MEPGL_GPU_CHECK(cudaFree(dev_a_d));
+    MEPGL_GPU_CHECK(cudaFree(dev_psi_1_d));
+    MEPGL_GPU_CHECK(cudaFree(dev_psi_2_d));
     
-    checkCudaErrors(cudaFree(dev_g_norm2_density));
-    checkCudaErrors(cudaFree(dev_g_delta_g_density));
+    MEPGL_GPU_CHECK(cudaFree(dev_g_norm2_density));
+    MEPGL_GPU_CHECK(cudaFree(dev_g_delta_g_density));
 
-    checkCudaErrors(cudaFree(dev_poly_coeff_density));
-    checkCudaErrors(cudaFree(dev_fenergy_density));
+    MEPGL_GPU_CHECK(cudaFree(dev_poly_coeff_density));
+    MEPGL_GPU_CHECK(cudaFree(dev_fenergy_density));
     
-    checkCudaErrors(cudaFree(g_norm2));
-    checkCudaErrors(cudaFree(g_norm2_old));
-    checkCudaErrors(cudaFree(poly_coeff));
-    checkCudaErrors(cudaFree(alpha));
+    MEPGL_GPU_CHECK(cudaFree(g_norm2));
+    MEPGL_GPU_CHECK(cudaFree(g_norm2_old));
+    MEPGL_GPU_CHECK(cudaFree(poly_coeff));
+    MEPGL_GPU_CHECK(cudaFree(alpha));
     
     // delete[] fenergy_at_step;
     // delete[] g_norm2_at_step;  
@@ -508,24 +508,24 @@ int main(int argc, const char *argv[]){
 
     // Set the device
     int deviceCount = 0;
-    checkCudaErrors(cudaGetDeviceCount(&deviceCount));
+    MEPGL_GPU_CHECK(cudaGetDeviceCount(&deviceCount));
 
     printf("Detected %d CUDA Capable device(s)\n", deviceCount);
     if (device_number < 0 || device_number >= deviceCount) {
         std::cerr << "CUDA device " << device_number << " is not available.\n";
         return 2;
     }
-    checkCudaErrors(cudaSetDevice(device_number));
+    MEPGL_GPU_CHECK(cudaSetDevice(device_number));
     configureRuntime(N_value, dx_value, requested_multicomponent, requested_thin_film);
     cudaDeviceProp deviceProp;
-    checkCudaErrors(cudaGetDeviceProperties(&deviceProp, device_number));
+    MEPGL_GPU_CHECK(cudaGetDeviceProperties(&deviceProp, device_number));
 
     printf("\nUsing device %d: \"%s\"\n", device_number, deviceProp.name);
 
     printf("\nSimulation name: %s\n", &simulation_name[0]);
 
     // Create cusparse handle
-    checkCudaErrors(cusparseCreate(&handle));
+    MEPGL_GPU_CHECK(cusparseCreate(&handle));
 
     /***********************ALLOCATE MEMORY**************************/
 
@@ -570,70 +570,70 @@ int main(int argc, const char *argv[]){
     real *s_jb = nullptr;
     real *fenergy = nullptr;
     
-    checkCudaErrors(cudaMallocManaged(&s, F*sizeof(real)));
-    checkCudaErrors(cudaMallocManaged(&s_jb, F*sizeof(real)));
-    checkCudaErrors(cudaMallocManaged(&fenergy, F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMallocManaged(&s, F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMallocManaged(&s_jb, F*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMallocManaged(&fenergy, F*sizeof(real)));
 
     // Device variables
     
     int *dev_comp_domain = nullptr; 
     int *dev_comp_nn_map = nullptr; 
-    checkCudaErrors(cudaMalloc(&dev_comp_domain, N*N*sizeof(int)));
-    checkCudaErrors(cudaMalloc(&dev_comp_nn_map, N*N*sizeof(int)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_comp_domain, N*N*sizeof(int)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_comp_nn_map, N*N*sizeof(int)));
     
     int *dev_sc_domain = nullptr; 
     int *dev_sc_nn_map = nullptr;
-    checkCudaErrors(cudaMalloc(&dev_sc_domain, N*N*sizeof(int)));
-    checkCudaErrors(cudaMalloc(&dev_sc_nn_map, N*N*sizeof(int)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_sc_domain, N*N*sizeof(int)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_sc_nn_map, N*N*sizeof(int)));
 
     // Parameters
     real *dev_a_1 = nullptr;
     real *dev_b_1 = nullptr;
     real *dev_m_xx_1 = nullptr;
     real *dev_m_yy_1 = nullptr;
-    checkCudaErrors(cudaMalloc(&dev_a_1, N*N*sizeof(real)));
-    checkCudaErrors(cudaMalloc(&dev_b_1, N*N*sizeof(real)));
-    checkCudaErrors(cudaMalloc(&dev_m_xx_1, N*N*sizeof(real)));
-    checkCudaErrors(cudaMalloc(&dev_m_yy_1, N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_a_1, N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_b_1, N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_m_xx_1, N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_m_yy_1, N*N*sizeof(real)));
 
     real *dev_a_2 = nullptr;
     real *dev_b_2 = nullptr;
     real *dev_m_xx_2 = nullptr;
     real *dev_m_yy_2 = nullptr;
-    checkCudaErrors(cudaMalloc(&dev_a_2, N*N*sizeof(real)));
-    checkCudaErrors(cudaMalloc(&dev_b_2, N*N*sizeof(real)));
-    checkCudaErrors(cudaMalloc(&dev_m_xx_2, N*N*sizeof(real)));
-    checkCudaErrors(cudaMalloc(&dev_m_yy_2, N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_a_2, N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_b_2, N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_m_xx_2, N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_m_yy_2, N*N*sizeof(real)));
 
     real *dev_q_1 = nullptr;
     real *dev_q_2 = nullptr;
     real *dev_eta = nullptr;
     real *dev_gamma = nullptr;
     real *dev_delta = nullptr;
-    checkCudaErrors(cudaMalloc(&dev_q_1, sizeof(real)));
-    checkCudaErrors(cudaMalloc(&dev_q_2, sizeof(real)));
-    checkCudaErrors(cudaMalloc(&dev_eta, sizeof(real)));
-    checkCudaErrors(cudaMalloc(&dev_gamma, sizeof(real)));
-    checkCudaErrors(cudaMalloc(&dev_delta, sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_q_1, sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_q_2, sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_eta, sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_gamma, sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_delta, sizeof(real)));
 
     real *dev_h = nullptr;
-    checkCudaErrors(cudaMalloc(&dev_h, N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_h, N*N*sizeof(real)));
 
     real2 *dev_psi_1 = nullptr;
     real2 *dev_psi_2 = nullptr;
     real2 *dev_a = nullptr; 
 
-    checkCudaErrors(cudaMalloc(&dev_psi_1, F*N*N*sizeof(real2)));
-    checkCudaErrors(cudaMalloc(&dev_psi_2, F*N*N*sizeof(real2)));
-    checkCudaErrors(cudaMalloc(&dev_a, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_1, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_2, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_a, F*N*N*sizeof(real2)));
     
     real2 *dev_j_1 = nullptr;
     real2 *dev_j_2 = nullptr;
     real *dev_b = nullptr; 
 
-    checkCudaErrors(cudaMalloc(&dev_j_1, F*N*N*sizeof(real2)));
-    checkCudaErrors(cudaMalloc(&dev_j_2, F*N*N*sizeof(real2)));
-    checkCudaErrors(cudaMalloc(&dev_b, F*N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_j_1, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_j_2, F*N*N*sizeof(real2)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_b, F*N*N*sizeof(real)));
     
     // Load input data
     printf("Loading input data...  ");
@@ -644,40 +644,40 @@ int main(int argc, const char *argv[]){
     printf("done.\n\n");
 
     // Move loaded data to device
-    checkCudaErrors(cudaMemcpy(dev_comp_domain, comp_domain, N*N*sizeof(int), cudaMemcpyHostToDevice));
-    checkCudaErrors(cudaMemcpy(dev_sc_domain, sc_domain, N*N*sizeof(int), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_comp_domain, comp_domain, N*N*sizeof(int), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_sc_domain, sc_domain, N*N*sizeof(int), cudaMemcpyHostToDevice));
 
-    checkCudaErrors(cudaMemcpy(dev_a_1, a_1, N*N*sizeof(real), cudaMemcpyHostToDevice));
-    checkCudaErrors(cudaMemcpy(dev_b_1, b_1, N*N*sizeof(real), cudaMemcpyHostToDevice));
-    checkCudaErrors(cudaMemcpy(dev_m_xx_1, m_xx_1, N*N*sizeof(real), cudaMemcpyHostToDevice));
-    checkCudaErrors(cudaMemcpy(dev_m_yy_1, m_yy_1, N*N*sizeof(real), cudaMemcpyHostToDevice));
-
-    if (requested_multicomponent) {
-    checkCudaErrors(cudaMemcpy(dev_a_2, a_2, N*N*sizeof(real), cudaMemcpyHostToDevice));
-    checkCudaErrors(cudaMemcpy(dev_b_2, b_2, N*N*sizeof(real), cudaMemcpyHostToDevice));
-    checkCudaErrors(cudaMemcpy(dev_m_xx_2, m_xx_2, N*N*sizeof(real), cudaMemcpyHostToDevice));
-    checkCudaErrors(cudaMemcpy(dev_m_yy_2, m_yy_2, N*N*sizeof(real), cudaMemcpyHostToDevice));
-    }
-
-    checkCudaErrors(cudaMemcpy(dev_q_1, q_1, sizeof(real), cudaMemcpyHostToDevice));
-    checkCudaErrors(cudaMemcpy(dev_q_2, q_2, sizeof(real), cudaMemcpyHostToDevice));
-    checkCudaErrors(cudaMemcpy(dev_eta, eta, sizeof(real), cudaMemcpyHostToDevice));
-    checkCudaErrors(cudaMemcpy(dev_gamma, gamma, sizeof(real), cudaMemcpyHostToDevice));
-    checkCudaErrors(cudaMemcpy(dev_delta, delta, sizeof(real), cudaMemcpyHostToDevice));
-
-    checkCudaErrors(cudaMemcpy(dev_h, h, N*N*sizeof(real), cudaMemcpyHostToDevice));
-    checkCudaErrors(cudaMemcpy(dev_psi_1, psi_1, F*N*N*sizeof(real2), cudaMemcpyHostToDevice));
-    checkCudaErrors(cudaMemcpy(dev_a, a, F*N*N*sizeof(real2), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_a_1, a_1, N*N*sizeof(real), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_b_1, b_1, N*N*sizeof(real), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_m_xx_1, m_xx_1, N*N*sizeof(real), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_m_yy_1, m_yy_1, N*N*sizeof(real), cudaMemcpyHostToDevice));
 
     if (requested_multicomponent) {
-    checkCudaErrors(cudaMemcpy(dev_psi_2, psi_2, F*N*N*sizeof(real2), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_a_2, a_2, N*N*sizeof(real), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_b_2, b_2, N*N*sizeof(real), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_m_xx_2, m_xx_2, N*N*sizeof(real), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_m_yy_2, m_yy_2, N*N*sizeof(real), cudaMemcpyHostToDevice));
     }
-    checkCudaErrors(cudaDeviceSynchronize());
+
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_q_1, q_1, sizeof(real), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_q_2, q_2, sizeof(real), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_eta, eta, sizeof(real), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_gamma, gamma, sizeof(real), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_delta, delta, sizeof(real), cudaMemcpyHostToDevice));
+
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_h, h, N*N*sizeof(real), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_psi_1, psi_1, F*N*N*sizeof(real2), cudaMemcpyHostToDevice));
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_a, a, F*N*N*sizeof(real2), cudaMemcpyHostToDevice));
+
+    if (requested_multicomponent) {
+    MEPGL_GPU_CHECK(cudaMemcpy(dev_psi_2, psi_2, F*N*N*sizeof(real2), cudaMemcpyHostToDevice));
+    }
+    MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
     // Build NN Map
     buildNearestNeighbourMap<<<gridSizeX, 1024>>>(dev_comp_domain, dev_comp_nn_map);   
     buildNearestNeighbourMap<<<gridSizeX, 1024>>>(dev_sc_domain, dev_sc_nn_map);   
-    checkCudaErrors(cudaDeviceSynchronize());
+    MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
     bool nlcg = true;
     
@@ -793,24 +793,24 @@ int main(int argc, const char *argv[]){
         real2 *dev_j_1_new;
         real2 *dev_j_2_new;
 
-        checkCudaErrors(cudaMalloc(&dev_a_new,     F_out*N*N*sizeof(real2)));
-        checkCudaErrors(cudaMalloc(&dev_psi_1_new, F_out*N*N*sizeof(real2)));
-        checkCudaErrors(cudaMalloc(&dev_psi_2_new, F_out*N*N*sizeof(real2)));
-        checkCudaErrors(cudaMalloc(&dev_b_new,     F_out*N*N*sizeof(real)));
-        checkCudaErrors(cudaMalloc(&dev_j_1_new,   F_out*N*N*sizeof(real2)));
-        checkCudaErrors(cudaMalloc(&dev_j_2_new,   F_out*N*N*sizeof(real2)));
+        MEPGL_GPU_CHECK(cudaMalloc(&dev_a_new,     F_out*N*N*sizeof(real2)));
+        MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_1_new, F_out*N*N*sizeof(real2)));
+        MEPGL_GPU_CHECK(cudaMalloc(&dev_psi_2_new, F_out*N*N*sizeof(real2)));
+        MEPGL_GPU_CHECK(cudaMalloc(&dev_b_new,     F_out*N*N*sizeof(real)));
+        MEPGL_GPU_CHECK(cudaMalloc(&dev_j_1_new,   F_out*N*N*sizeof(real2)));
+        MEPGL_GPU_CHECK(cudaMalloc(&dev_j_2_new,   F_out*N*N*sizeof(real2)));
 
         redistributeLinear(handle, N, F, S, dev_a, dev_psi_1, dev_psi_2, F_out, dev_a_new, dev_psi_1_new, dev_psi_2_new, requested_multicomponent);
 
-        checkCudaErrors(cudaFree(dev_a));
-        checkCudaErrors(cudaFree(dev_psi_1));
-        checkCudaErrors(cudaFree(dev_psi_2));
-        checkCudaErrors(cudaFree(dev_b));
-        checkCudaErrors(cudaFree(dev_j_1));
-        checkCudaErrors(cudaFree(dev_j_2));
-        checkCudaErrors(cudaFree(s));
-        checkCudaErrors(cudaFree(s_jb));
-        checkCudaErrors(cudaFree(fenergy));
+        MEPGL_GPU_CHECK(cudaFree(dev_a));
+        MEPGL_GPU_CHECK(cudaFree(dev_psi_1));
+        MEPGL_GPU_CHECK(cudaFree(dev_psi_2));
+        MEPGL_GPU_CHECK(cudaFree(dev_b));
+        MEPGL_GPU_CHECK(cudaFree(dev_j_1));
+        MEPGL_GPU_CHECK(cudaFree(dev_j_2));
+        MEPGL_GPU_CHECK(cudaFree(s));
+        MEPGL_GPU_CHECK(cudaFree(s_jb));
+        MEPGL_GPU_CHECK(cudaFree(fenergy));
 
         dev_a = dev_a_new;
         dev_psi_1 = dev_psi_1_new;
@@ -819,9 +819,9 @@ int main(int argc, const char *argv[]){
         dev_j_1 = dev_j_1_new;
         dev_j_2 = dev_j_2_new;
 
-        checkCudaErrors(cudaMallocManaged(&s,   F_out*sizeof(real)));
-        checkCudaErrors(cudaMallocManaged(&s_jb,   F_out*sizeof(real)));
-        checkCudaErrors(cudaMallocManaged(&fenergy,   F_out*sizeof(real)));
+        MEPGL_GPU_CHECK(cudaMallocManaged(&s,   F_out*sizeof(real)));
+        MEPGL_GPU_CHECK(cudaMallocManaged(&s_jb,   F_out*sizeof(real)));
+        MEPGL_GPU_CHECK(cudaMallocManaged(&fenergy,   F_out*sizeof(real)));
 
         // Compute arc length
         // printf("System |  Delta s  | Delta sJB |\n");
@@ -867,12 +867,12 @@ int main(int argc, const char *argv[]){
     printf("└──────┴────────────────┘ \n");
 
     // Copying back to host
-    checkCudaErrors(cudaMemcpy(a, dev_a, F_out*N*N*sizeof(real2), cudaMemcpyDeviceToHost));
-    checkCudaErrors(cudaMemcpy(psi_1, dev_psi_1, F_out*N*N*sizeof(real2), cudaMemcpyDeviceToHost));
-    checkCudaErrors(cudaMemcpy(psi_2, dev_psi_2, F_out*N*N*sizeof(real2), cudaMemcpyDeviceToHost));
-    checkCudaErrors(cudaMemcpy(b, dev_b, F_out*N*N*sizeof(real), cudaMemcpyDeviceToHost));
-    checkCudaErrors(cudaMemcpy(j_1, dev_j_1, F_out*N*N*sizeof(real2), cudaMemcpyDeviceToHost));
-    checkCudaErrors(cudaMemcpy(j_2, dev_j_2, F_out*N*N*sizeof(real2), cudaMemcpyDeviceToHost));
+    MEPGL_GPU_CHECK(cudaMemcpy(a, dev_a, F_out*N*N*sizeof(real2), cudaMemcpyDeviceToHost));
+    MEPGL_GPU_CHECK(cudaMemcpy(psi_1, dev_psi_1, F_out*N*N*sizeof(real2), cudaMemcpyDeviceToHost));
+    MEPGL_GPU_CHECK(cudaMemcpy(psi_2, dev_psi_2, F_out*N*N*sizeof(real2), cudaMemcpyDeviceToHost));
+    MEPGL_GPU_CHECK(cudaMemcpy(b, dev_b, F_out*N*N*sizeof(real), cudaMemcpyDeviceToHost));
+    MEPGL_GPU_CHECK(cudaMemcpy(j_1, dev_j_1, F_out*N*N*sizeof(real2), cudaMemcpyDeviceToHost));
+    MEPGL_GPU_CHECK(cudaMemcpy(j_2, dev_j_2, F_out*N*N*sizeof(real2), cudaMemcpyDeviceToHost));
 
     // Save results
     printf("Saving results...  ");
@@ -885,41 +885,41 @@ int main(int argc, const char *argv[]){
     printf("done.\n");
 
     // Free GPU memory
-    checkCudaErrors(cudaFree(dev_comp_domain));
-    checkCudaErrors(cudaFree(dev_comp_nn_map));
+    MEPGL_GPU_CHECK(cudaFree(dev_comp_domain));
+    MEPGL_GPU_CHECK(cudaFree(dev_comp_nn_map));
 
-    checkCudaErrors(cudaFree(dev_sc_domain));
-    checkCudaErrors(cudaFree(dev_sc_nn_map));
+    MEPGL_GPU_CHECK(cudaFree(dev_sc_domain));
+    MEPGL_GPU_CHECK(cudaFree(dev_sc_nn_map));
 
-    checkCudaErrors(cudaFree(dev_a_1));
-    checkCudaErrors(cudaFree(dev_b_1));
-    checkCudaErrors(cudaFree(dev_m_xx_1));
-    checkCudaErrors(cudaFree(dev_m_yy_1));
+    MEPGL_GPU_CHECK(cudaFree(dev_a_1));
+    MEPGL_GPU_CHECK(cudaFree(dev_b_1));
+    MEPGL_GPU_CHECK(cudaFree(dev_m_xx_1));
+    MEPGL_GPU_CHECK(cudaFree(dev_m_yy_1));
 
-    checkCudaErrors(cudaFree(dev_a_2));
-    checkCudaErrors(cudaFree(dev_b_2));
-    checkCudaErrors(cudaFree(dev_m_xx_2));
-    checkCudaErrors(cudaFree(dev_m_yy_2));
+    MEPGL_GPU_CHECK(cudaFree(dev_a_2));
+    MEPGL_GPU_CHECK(cudaFree(dev_b_2));
+    MEPGL_GPU_CHECK(cudaFree(dev_m_xx_2));
+    MEPGL_GPU_CHECK(cudaFree(dev_m_yy_2));
 
-    checkCudaErrors(cudaFree(dev_q_1));
-    checkCudaErrors(cudaFree(dev_q_2));
-    checkCudaErrors(cudaFree(dev_eta));
-    checkCudaErrors(cudaFree(dev_gamma));
-    checkCudaErrors(cudaFree(dev_delta));
+    MEPGL_GPU_CHECK(cudaFree(dev_q_1));
+    MEPGL_GPU_CHECK(cudaFree(dev_q_2));
+    MEPGL_GPU_CHECK(cudaFree(dev_eta));
+    MEPGL_GPU_CHECK(cudaFree(dev_gamma));
+    MEPGL_GPU_CHECK(cudaFree(dev_delta));
 
-    checkCudaErrors(cudaFree(dev_h));
+    MEPGL_GPU_CHECK(cudaFree(dev_h));
     
-    checkCudaErrors(cudaFree(dev_psi_1));
-    checkCudaErrors(cudaFree(dev_psi_2));
-    checkCudaErrors(cudaFree(dev_a));
+    MEPGL_GPU_CHECK(cudaFree(dev_psi_1));
+    MEPGL_GPU_CHECK(cudaFree(dev_psi_2));
+    MEPGL_GPU_CHECK(cudaFree(dev_a));
 
-    checkCudaErrors(cudaFree(dev_j_1));
-    checkCudaErrors(cudaFree(dev_j_2));
-    checkCudaErrors(cudaFree(dev_b));
+    MEPGL_GPU_CHECK(cudaFree(dev_j_1));
+    MEPGL_GPU_CHECK(cudaFree(dev_j_2));
+    MEPGL_GPU_CHECK(cudaFree(dev_b));
 
-    checkCudaErrors(cudaFree(s));
-    checkCudaErrors(cudaFree(s_jb));
-    checkCudaErrors(cudaFree(fenergy));
+    MEPGL_GPU_CHECK(cudaFree(s));
+    MEPGL_GPU_CHECK(cudaFree(s_jb));
+    MEPGL_GPU_CHECK(cudaFree(fenergy));
 
     // Free host memory
     delete[] r;

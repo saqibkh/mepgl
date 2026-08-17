@@ -1,9 +1,9 @@
 """Tests for simulation summary-plot layout and scaling."""
 
 import matplotlib.pyplot as plt
-from matplotlib.quiver import Quiver
 import numpy as np
 import pytest
+from matplotlib.quiver import Quiver
 
 from mepgl.plot_utils import (
     plot_path_parameterization,

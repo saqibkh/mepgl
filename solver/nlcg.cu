@@ -7,7 +7,7 @@
  ****************************************************************/
 #include <cmath>
 
-#include "cuda_errors.cuh"
+#include "gpu_errors.cuh"
 
 #include "real.cuh"
 #include "parallel_sum.cuh"
@@ -31,10 +31,10 @@ void configureRuntime(int N_value, real dx_value, bool multicomponent, bool thin
     mepgl_runtime_dx = dx_value;
     mepgl_runtime_multicomponent = multicomponent;
     mepgl_runtime_thin_film = thin_film;
-    checkCudaErrors(cudaMemcpyToSymbol(mepgl_device_N, &N_value, sizeof(N_value)));
-    checkCudaErrors(cudaMemcpyToSymbol(mepgl_device_dx, &dx_value, sizeof(dx_value)));
-    checkCudaErrors(cudaMemcpyToSymbol(mepgl_device_multicomponent, &multicomponent, sizeof(multicomponent)));
-    checkCudaErrors(cudaMemcpyToSymbol(mepgl_device_thin_film, &thin_film, sizeof(thin_film)));
+    MEPGL_GPU_CHECK(cudaMemcpyToSymbol(mepgl_device_N, &N_value, sizeof(N_value)));
+    MEPGL_GPU_CHECK(cudaMemcpyToSymbol(mepgl_device_dx, &dx_value, sizeof(dx_value)));
+    MEPGL_GPU_CHECK(cudaMemcpyToSymbol(mepgl_device_multicomponent, &multicomponent, sizeof(multicomponent)));
+    MEPGL_GPU_CHECK(cudaMemcpyToSymbol(mepgl_device_thin_film, &thin_film, sizeof(thin_film)));
 }
 
 // Define the formula for beta:
@@ -248,7 +248,7 @@ void computeFreeEnergy( int F, int *dev_comp_nn_map, int *dev_sc_nn_map,
                         real* dev_fenergy){
 
     real *dev_fenergy_density = nullptr;
-    checkCudaErrors(cudaMalloc(&dev_fenergy_density, F*N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_fenergy_density, F*N*N*sizeof(real)));
 
     freeEnergyDensity<<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>( dev_comp_nn_map, dev_sc_nn_map,
                                                                      dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1,
@@ -256,12 +256,12 @@ void computeFreeEnergy( int F, int *dev_comp_nn_map, int *dev_sc_nn_map,
                                                                      dev_h, dev_q_1, dev_q_2, dev_eta, dev_gamma, dev_delta,
                                                                      dev_a, dev_psi_1, dev_psi_2,
                                                                      dev_fenergy_density);
-    checkCudaErrors(cudaDeviceSynchronize());
+    MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
     parallel_sum::sumArrayF(dev_fenergy_density, dev_fenergy, F, N*N);
-    checkCudaErrors(cudaDeviceSynchronize());
+    MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
-    checkCudaErrors(cudaFree(dev_fenergy_density));
+    MEPGL_GPU_CHECK(cudaFree(dev_fenergy_density));
 }
 
 
@@ -1528,7 +1528,7 @@ void nlcgSteps(
 
         // Set counters to zero 
         setCountersToZero<<< dim3(1, F), dim3(1, 1) >>>(g_norm2, g_delta_g, fenergy, poly_coeff);
-        checkCudaErrors(cudaDeviceSynchronize());  
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
         
         // Compute Free Energy 
@@ -1544,7 +1544,7 @@ void nlcgSteps(
         //     for(int n = 0; n<F; n++) 
         //         printf("   %3.3d | %.8e | \n", n, fenergy[n]);
         // setCountersToZero<<< dim3(1, F), dim3(1, 1) >>>(g_norm2, g_delta_g, fenergy, poly_coeff);
-        // checkCudaErrors(cudaDeviceSynchronize());  
+        // MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
         // Compute gradient
         if(! maxwell_solver )
@@ -1565,24 +1565,24 @@ void nlcgSteps(
                                                             dev_a_g, dev_psi_1_g, dev_psi_2_g);
         }
 
-        checkCudaErrors(cudaDeviceSynchronize());  
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
         // Compute gradient norm
         // sumGradientAtomic<<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_a_g, dev_psi_g, dev_a_g_old, dev_psi_g_old, g_norm2, g_delta_g);
         gradientDensity<<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_a_g, dev_psi_1_g, dev_psi_2_g, 
                                                                  dev_a_g_old, dev_psi_1_g_old, dev_psi_2_g_old, 
                                                                  dev_g_norm2_density, dev_g_delta_g_density);
-        checkCudaErrors(cudaDeviceSynchronize());
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
         parallel_sum::sumArrayF(dev_g_norm2_density, g_norm2, F, N*N);
         parallel_sum::sumArrayF(dev_g_delta_g_density, g_delta_g, F, N*N);
-        checkCudaErrors(cudaDeviceSynchronize());
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
         // Compute direction
         computeStepDirection<<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_a, dev_psi_1, dev_psi_2, 
                                                                       dev_a_g, dev_psi_1_g, dev_psi_2_g, 
                                                                       dev_a_d, dev_psi_1_d, dev_psi_2_d, 
                                                                       g_norm2, g_norm2_old, g_delta_g, nlcg);
-        checkCudaErrors(cudaDeviceSynchronize());
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
         // Polynomial expansion
         polynomialExpansion<<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_comp_nn_map, dev_sc_nn_map,
@@ -1592,10 +1592,10 @@ void nlcgSteps(
                                                                      dev_a, dev_psi_1, dev_psi_2,
                                                                      dev_a_d, dev_psi_1_d, dev_psi_2_d,
                                                                      dev_fenergy_density, dev_poly_coeff_density);
-        checkCudaErrors(cudaDeviceSynchronize());
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
         parallel_sum::sumArrayF(dev_fenergy_density, fenergy, F, N*N);
         parallel_sum::sumArrayF4(dev_poly_coeff_density, poly_coeff, F, N*N);
-        checkCudaErrors(cudaDeviceSynchronize()); 
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
         // printf("System |  Free Energy   | \n");        
         // printf("------------------------- \n");
         // for(int n = 0; n<F; n++) 
@@ -1603,13 +1603,13 @@ void nlcgSteps(
 
         // Linesearch
         lineSearch<<< dim3(1, F), dim3(1, 1) >>>(fenergy, poly_coeff, alpha);
-        checkCudaErrors(cudaDeviceSynchronize());  
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
         
         // Update step
         updateFields <<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>( dev_a, dev_psi_1, dev_psi_2, 
                                                                 dev_a_d, dev_psi_1_d, dev_psi_2_d,
                                                                 alpha, F, fixed_endpoints);
-        checkCudaErrors(cudaDeviceSynchronize());         
+        MEPGL_GPU_CHECK(cudaDeviceSynchronize());
     }
 
     printf("\n");
