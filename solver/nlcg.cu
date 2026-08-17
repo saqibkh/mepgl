@@ -12,29 +12,17 @@
 #include "real.cuh"
 #include "parallel_sum.cuh"
 
-int mepgl_runtime_N = 0;
-real mepgl_runtime_dx = 0;
-bool mepgl_runtime_multicomponent = false;
-bool mepgl_runtime_thin_film = false;
-
-__device__ __constant__ int mepgl_device_N;
-__device__ __constant__ real mepgl_device_dx;
-__device__ __constant__ bool mepgl_device_multicomponent;
-__device__ __constant__ bool mepgl_device_thin_film;
-
 #define MEPGL_DEVICE_RUNTIME_CONFIG
 #include "runtime_config.cuh"
 
-void configureRuntime(int N_value, real dx_value, bool multicomponent, bool thin_film)
+RuntimeConfig mepgl_runtime_config = {};
+__device__ __constant__ RuntimeConfig mepgl_device_runtime_config;
+
+void configureRuntime(const RuntimeConfig &config)
 {
-    mepgl_runtime_N = N_value;
-    mepgl_runtime_dx = dx_value;
-    mepgl_runtime_multicomponent = multicomponent;
-    mepgl_runtime_thin_film = thin_film;
-    MEPGL_GPU_CHECK(cudaMemcpyToSymbol(mepgl_device_N, &N_value, sizeof(N_value)));
-    MEPGL_GPU_CHECK(cudaMemcpyToSymbol(mepgl_device_dx, &dx_value, sizeof(dx_value)));
-    MEPGL_GPU_CHECK(cudaMemcpyToSymbol(mepgl_device_multicomponent, &multicomponent, sizeof(multicomponent)));
-    MEPGL_GPU_CHECK(cudaMemcpyToSymbol(mepgl_device_thin_film, &thin_film, sizeof(thin_film)));
+    mepgl_runtime_config = config;
+    MEPGL_GPU_CHECK(cudaMemcpyToSymbol(
+        mepgl_device_runtime_config, &config, sizeof(config)));
 }
 
 // Define the formula for beta:
@@ -69,11 +57,11 @@ __device__ inline real sqr(real x) { return x*x; }
 __device__ inline int int2bit(int x, int n){ return (x >> n) & 1; }
 
 __global__ void buildNearestNeighbourMap(int *domain, int *nn_map){
-    
-    /* 
+
+    /*
      * Build nearest neighbour map, the direction/bit position map is the following
      *
-     *    3 2 1 
+     *    3 2 1
      *    4 X 0
      *    5 6 7
      *
@@ -81,44 +69,44 @@ __global__ void buildNearestNeighbourMap(int *domain, int *nn_map){
 
     int idx =  blockDim.x*blockIdx.x + threadIdx.x;
 
-    if(idx >= N*N){
+    if(idx >= Nxy){
         return;
     }
 
     int nn = 0;
 
     if(domain[idx]!=0){
-        
-        if((idx % N != N-1))
+
+        if((idx % Nx != Nx-1))
             if(domain[idx+1  ]!=0)
                 nn += 1 << 0;
 
-        if((idx % N != N-1)&&(idx / N != N-1))
-            if(domain[idx+1+N]!=0)
+        if((idx % Nx != Nx-1)&&(idx / Nx != Ny-1))
+            if(domain[idx+1+Nx]!=0)
                 nn += 1 << 1;
 
-        if((idx / N != N-1))
-            if(domain[idx+N  ]!=0)
+        if((idx / Nx != Ny-1))
+            if(domain[idx+Nx  ]!=0)
                 nn += 1 << 2;
-        
-        if((idx / N != N-1)&&(idx % N != 0))
-            if(domain[idx-1+N]!=0)
+
+        if((idx / Nx != Ny-1)&&(idx % Nx != 0))
+            if(domain[idx-1+Nx]!=0)
                 nn += 1 << 3;
 
-        if((idx % N != 0))
+        if((idx % Nx != 0))
             if(domain[idx-1  ]!=0)
                 nn += 1 << 4;
-        
-        if((idx % N != 0)&&(idx / N != 0))
-                if(domain[idx-1-N]!=0)
+
+        if((idx % Nx != 0)&&(idx / Nx != 0))
+                if(domain[idx-1-Nx]!=0)
             nn += 1 << 5;
-        
-        if((idx / N != 0))
-            if(domain[idx-N  ]!=0)
+
+        if((idx / Nx != 0))
+            if(domain[idx-Nx  ]!=0)
                 nn += 1 << 6;
 
-        if((idx / N != 0)&&(idx % N != N-1))
-            if(domain[idx-N+1]!=0)
+        if((idx / Nx != 0)&&(idx % Nx != Nx-1))
+            if(domain[idx-Nx+1]!=0)
             nn += 1 << 7;
         }
 
@@ -127,25 +115,25 @@ __global__ void buildNearestNeighbourMap(int *domain, int *nn_map){
 
 __global__
 void freeEnergyDensity( int* comp_nn_map, int* sc_nn_map,
-                        real *a_1, real *b_1, real *m_xx_1, real *m_yy_1, 
-                        real *a_2, real *b_2, real *m_xx_2, real *m_yy_2, 
+                        real *a_1, real *b_1, real *m_xx_1, real *m_yy_1,
+                        real *a_2, real *b_2, real *m_xx_2, real *m_yy_2,
                         real *h, real *q_1, real *q_2, real *eta, real *gamma, real *delta,
                         real2 *a, real2 *psi_1, real2 *psi_2,
                         real* fenergy_density){
 
     int idx_0 =  blockDim.x*blockIdx.x + threadIdx.x;
 
-    if(idx_0 >= N*N){
+    if(idx_0 >= Nxy){
         return;
     }
 
-    int idx = idx_0 + N*N*blockIdx.y;
+    int idx = idx_0 + Nxy*blockIdx.y;
 
     real nl_term = b_1[idx_0]/2.0*sqr(a_1[idx_0]/b_1[idx_0] + sqr(psi_1[idx].x) + sqr(psi_1[idx].y));
     if (MULTICOMPONENT) {
 
         nl_term += b_2[idx_0]/2.0*sqr(a_2[idx_0]/b_2[idx_0] + sqr(psi_2[idx].x) + sqr(psi_2[idx].y));
-        
+
         #ifdef BILINEAR_JOSEPHSON_COUPLING
         nl_term += eta[0] * (psi_1[idx].x*psi_2[idx].x + psi_1[idx].y*psi_2[idx].y);
         #endif
@@ -155,16 +143,16 @@ void freeEnergyDensity( int* comp_nn_map, int* sc_nn_map,
         #endif
 
         #ifdef BIQUADRATIC_JOSEPHSON_COUPLING
-        nl_term += delta[0]/2.0 * (+ sqr(psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y) 
+        nl_term += delta[0]/2.0 * (+ sqr(psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y)
                                    - sqr(psi_1[idx].x * psi_2[idx].y - psi_1[idx].y * psi_2[idx].x) );
         #endif
     }
 
-    nl_term *= ( int2bit(sc_nn_map[idx_0], 0)*int2bit(sc_nn_map[idx_0], 1)*int2bit(sc_nn_map[idx_0], 2) + 
-                 int2bit(sc_nn_map[idx_0], 2)*int2bit(sc_nn_map[idx_0], 3)*int2bit(sc_nn_map[idx_0], 4) + 
-                 int2bit(sc_nn_map[idx_0], 4)*int2bit(sc_nn_map[idx_0], 5)*int2bit(sc_nn_map[idx_0], 6) + 
+    nl_term *= ( int2bit(sc_nn_map[idx_0], 0)*int2bit(sc_nn_map[idx_0], 1)*int2bit(sc_nn_map[idx_0], 2) +
+                 int2bit(sc_nn_map[idx_0], 2)*int2bit(sc_nn_map[idx_0], 3)*int2bit(sc_nn_map[idx_0], 4) +
+                 int2bit(sc_nn_map[idx_0], 4)*int2bit(sc_nn_map[idx_0], 5)*int2bit(sc_nn_map[idx_0], 6) +
                  int2bit(sc_nn_map[idx_0], 6)*int2bit(sc_nn_map[idx_0], 7)*int2bit(sc_nn_map[idx_0], 0))/4.0f;
-                 
+
     real kinetic_term_x = 0;
     real kinetic_term_y = 0;
 
@@ -173,7 +161,7 @@ void freeEnergyDensity( int* comp_nn_map, int* sc_nn_map,
                         sqr(-(psi_1[idx + 1].x - psi_1[idx].x)/dx - q_1[0]*a[idx    ].x*psi_1[idx    ].y) +
                         sqr(-(psi_1[idx + 1].x - psi_1[idx].x)/dx - q_1[0]*a[idx + 1].x*psi_1[idx + 1].y) +
 
-                        sqr(+(psi_1[idx + 1].y - psi_1[idx].y)/dx - q_1[0]*a[idx    ].x*psi_1[idx    ].x) + 
+                        sqr(+(psi_1[idx + 1].y - psi_1[idx].y)/dx - q_1[0]*a[idx    ].x*psi_1[idx    ].x) +
                         sqr(+(psi_1[idx + 1].y - psi_1[idx].y)/dx - q_1[0]*a[idx + 1].x*psi_1[idx + 1].x)
         );
         if (MULTICOMPONENT) {
@@ -181,59 +169,59 @@ void freeEnergyDensity( int* comp_nn_map, int* sc_nn_map,
             sqr(-(psi_2[idx + 1].x - psi_2[idx].x)/dx - q_2[0]*a[idx    ].x*psi_2[idx    ].y) +
             sqr(-(psi_2[idx + 1].x - psi_2[idx].x)/dx - q_2[0]*a[idx + 1].x*psi_2[idx + 1].y) +
 
-            sqr(+(psi_2[idx + 1].y - psi_2[idx].y)/dx - q_2[0]*a[idx    ].x*psi_2[idx    ].x) + 
+            sqr(+(psi_2[idx + 1].y - psi_2[idx].y)/dx - q_2[0]*a[idx    ].x*psi_2[idx    ].x) +
             sqr(+(psi_2[idx + 1].y - psi_2[idx].y)/dx - q_2[0]*a[idx + 1].x*psi_2[idx + 1].x)
         );
         }
     }
-        
+
     if(int2bit(sc_nn_map[idx_0], 2)){
         kinetic_term_y += 0.25/m_yy_1[idx_0]*(
-                        sqr(-(psi_1[idx + N].x - psi_1[idx].x)/dx - q_1[0]*a[idx    ].y*psi_1[idx    ].y) +
-                        sqr(-(psi_1[idx + N].x - psi_1[idx].x)/dx - q_1[0]*a[idx + N].y*psi_1[idx + N].y) +
+                        sqr(-(psi_1[idx + Nx].x - psi_1[idx].x)/dy - q_1[0]*a[idx    ].y*psi_1[idx    ].y) +
+                        sqr(-(psi_1[idx + Nx].x - psi_1[idx].x)/dy - q_1[0]*a[idx + Nx].y*psi_1[idx + Nx].y) +
 
-                        sqr(+(psi_1[idx + N].y - psi_1[idx].y)/dx - q_1[0]*a[idx    ].y*psi_1[idx    ].x) + 
-                        sqr(+(psi_1[idx + N].y - psi_1[idx].y)/dx - q_1[0]*a[idx + N].y*psi_1[idx + N].x)
+                        sqr(+(psi_1[idx + Nx].y - psi_1[idx].y)/dy - q_1[0]*a[idx    ].y*psi_1[idx    ].x) +
+                        sqr(+(psi_1[idx + Nx].y - psi_1[idx].y)/dy - q_1[0]*a[idx + Nx].y*psi_1[idx + Nx].x)
                     );
 
         if (MULTICOMPONENT) {
         kinetic_term_y += 0.25/m_yy_2[idx_0]*(
-                            sqr(-(psi_2[idx + N].x - psi_2[idx].x)/dx - q_2[0]*a[idx    ].y*psi_2[idx    ].y) +
-                            sqr(-(psi_2[idx + N].x - psi_2[idx].x)/dx - q_2[0]*a[idx + N].y*psi_2[idx + N].y) +
-    
-                            sqr(+(psi_2[idx + N].y - psi_2[idx].y)/dx - q_2[0]*a[idx    ].y*psi_2[idx    ].x) + 
-                            sqr(+(psi_2[idx + N].y - psi_2[idx].y)/dx - q_2[0]*a[idx + N].y*psi_2[idx + N].x)
+                            sqr(-(psi_2[idx + Nx].x - psi_2[idx].x)/dy - q_2[0]*a[idx    ].y*psi_2[idx    ].y) +
+                            sqr(-(psi_2[idx + Nx].x - psi_2[idx].x)/dy - q_2[0]*a[idx + Nx].y*psi_2[idx + Nx].y) +
+
+                            sqr(+(psi_2[idx + Nx].y - psi_2[idx].y)/dy - q_2[0]*a[idx    ].y*psi_2[idx    ].x) +
+                            sqr(+(psi_2[idx + Nx].y - psi_2[idx].y)/dy - q_2[0]*a[idx + Nx].y*psi_2[idx + Nx].x)
                         );
         }
     }
-    
-    
+
+
     kinetic_term_x *= (int2bit(sc_nn_map[idx_0], 1)*int2bit(sc_nn_map[idx_0], 2) + int2bit(sc_nn_map[idx_0], 6)*int2bit(sc_nn_map[idx_0], 7))/2.0f;
     kinetic_term_y *= (int2bit(sc_nn_map[idx_0], 0)*int2bit(sc_nn_map[idx_0], 1) + int2bit(sc_nn_map[idx_0], 3)*int2bit(sc_nn_map[idx_0], 4))/2.0f;
 
     real em_term = 0;
-    
+
     if(int2bit(comp_nn_map[idx_0], 0) && int2bit(comp_nn_map[idx_0], 1) && int2bit(comp_nn_map[idx_0], 2))
-        em_term += 0.25*0.5*sqr((a[idx+1].y - a[idx].y)/dx - (a[idx+N].x - a[idx].x)/dx - h[idx_0]);
-    
+        em_term += 0.25*0.5*sqr((a[idx+1].y - a[idx].y)/dx - (a[idx+Nx].x - a[idx].x)/dy - h[idx_0]);
+
     if(int2bit(comp_nn_map[idx_0], 2) && int2bit(comp_nn_map[idx_0], 3) && int2bit(comp_nn_map[idx_0], 4))
-        em_term += 0.25*0.5*sqr((a[idx].y - a[idx-1].y)/dx - (a[idx+N].x - a[idx].x)/dx - h[idx_0]);
+        em_term += 0.25*0.5*sqr((a[idx].y - a[idx-1].y)/dx - (a[idx+Nx].x - a[idx].x)/dy - h[idx_0]);
 
     if(int2bit(comp_nn_map[idx_0], 4) && int2bit(comp_nn_map[idx_0], 5) && int2bit(comp_nn_map[idx_0], 6))
-        em_term += 0.25*0.5*sqr((a[idx].y - a[idx-1].y)/dx - (a[idx].x - a[idx-N].x)/dx - h[idx_0]);
+        em_term += 0.25*0.5*sqr((a[idx].y - a[idx-1].y)/dx - (a[idx].x - a[idx-Nx].x)/dy - h[idx_0]);
 
     if(int2bit(comp_nn_map[idx_0], 6) && int2bit(comp_nn_map[idx_0], 7) && int2bit(comp_nn_map[idx_0], 0))
-        em_term += 0.25*0.5*sqr((a[idx+1].y - a[idx].y)/dx - (a[idx].x - a[idx-N].x)/dx - h[idx_0]);
+        em_term += 0.25*0.5*sqr((a[idx+1].y - a[idx].y)/dx - (a[idx].x - a[idx-Nx].x)/dy - h[idx_0]);
 
     #ifndef NO_KINETIC
-    fenergy_density[idx] += (kinetic_term_x + kinetic_term_y)*dx*dx;
+    fenergy_density[idx] += (kinetic_term_x + kinetic_term_y)*dx*dy;
     #endif
     #ifndef NO_NL
-    fenergy_density[idx] += nl_term*dx*dx;
+    fenergy_density[idx] += nl_term*dx*dy;
     #endif
     #ifndef NO_EM
     if (!THIN_FILM) {
-    fenergy_density[idx] += em_term*dx*dx;
+    fenergy_density[idx] += em_term*dx*dy;
     }
     #endif
 }
@@ -241,14 +229,14 @@ void freeEnergyDensity( int* comp_nn_map, int* sc_nn_map,
 
 __host__
 void computeFreeEnergy( int F, int *dev_comp_nn_map, int *dev_sc_nn_map,
-                        real *dev_a_1, real *dev_b_1, real *dev_m_xx_1, real *dev_m_yy_1, 
-                        real *dev_a_2, real *dev_b_2, real *dev_m_xx_2, real *dev_m_yy_2, 
+                        real *dev_a_1, real *dev_b_1, real *dev_m_xx_1, real *dev_m_yy_1,
+                        real *dev_a_2, real *dev_b_2, real *dev_m_xx_2, real *dev_m_yy_2,
                         real *dev_h, real *dev_q_1, real *dev_q_2, real *dev_eta, real *dev_gamma, real *dev_delta,
                         real2 *dev_a, real2 *dev_psi_1, real2 *dev_psi_2,
                         real* dev_fenergy){
 
     real *dev_fenergy_density = nullptr;
-    MEPGL_GPU_CHECK(cudaMalloc(&dev_fenergy_density, F*N*N*sizeof(real)));
+    MEPGL_GPU_CHECK(cudaMalloc(&dev_fenergy_density, F*Nxy*sizeof(real)));
 
     freeEnergyDensity<<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>( dev_comp_nn_map, dev_sc_nn_map,
                                                                      dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1,
@@ -258,7 +246,7 @@ void computeFreeEnergy( int F, int *dev_comp_nn_map, int *dev_sc_nn_map,
                                                                      dev_fenergy_density);
     MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
-    parallel_sum::sumArrayF(dev_fenergy_density, dev_fenergy, F, N*N);
+    parallel_sum::sumArrayF(dev_fenergy_density, dev_fenergy, F, Nxy);
     MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
     MEPGL_GPU_CHECK(cudaFree(dev_fenergy_density));
@@ -267,53 +255,53 @@ void computeFreeEnergy( int F, int *dev_comp_nn_map, int *dev_sc_nn_map,
 
 __global__
 void computeJBKernel(int *comp_nn_map, int *sc_nn_map,
-    real *a_1, real *b_1, real *m_xx_1, real *m_yy_1, 
-    real *a_2, real *b_2, real *m_xx_2, real *m_yy_2, 
-    real *h, real *q_1, real *q_2, 
+    real *a_1, real *b_1, real *m_xx_1, real *m_yy_1,
+    real *a_2, real *b_2, real *m_xx_2, real *m_yy_2,
+    real *h, real *q_1, real *q_2,
     real2 *a, real2 *psi_1, real2 *psi_2,
     real* b, real2 *j_1, real2 *j_2){
-    
+
     // This kernel compute the gradient at each site of the bulk
 
     int idx_0 =  blockDim.x*blockIdx.x + threadIdx.x;
-    
-    if(idx_0 >= N*N){
+
+    if(idx_0 >= Nxy){
         return;
     }
 
-    int idx = idx_0 + N*N*blockIdx.y;
+    int idx = idx_0 + Nxy*blockIdx.y;
 
 
     b[idx] = 0;
-    
+
     if(int2bit(comp_nn_map[idx_0], 0) && int2bit(comp_nn_map[idx_0], 1) && int2bit(comp_nn_map[idx_0], 2))
-        b[idx] += 0.25*((a[idx+1].y - a[idx].y)/dx - (a[idx+N].x - a[idx].x)/dx);
-    
+        b[idx] += 0.25*((a[idx+1].y - a[idx].y)/dx - (a[idx+Nx].x - a[idx].x)/dy);
+
     if(int2bit(comp_nn_map[idx_0], 2) && int2bit(comp_nn_map[idx_0], 3) && int2bit(comp_nn_map[idx_0], 4))
-        b[idx] += 0.25*((a[idx].y - a[idx-1].y)/dx - (a[idx+N].x - a[idx].x)/dx);
+        b[idx] += 0.25*((a[idx].y - a[idx-1].y)/dx - (a[idx+Nx].x - a[idx].x)/dy);
 
     if(int2bit(comp_nn_map[idx_0], 4) && int2bit(comp_nn_map[idx_0], 5) && int2bit(comp_nn_map[idx_0], 6))
-        b[idx] += 0.25*((a[idx].y - a[idx-1].y)/dx - (a[idx].x - a[idx-N].x)/dx);
+        b[idx] += 0.25*((a[idx].y - a[idx-1].y)/dx - (a[idx].x - a[idx-Nx].x)/dy);
 
     if(int2bit(comp_nn_map[idx_0], 6) && int2bit(comp_nn_map[idx_0], 7) && int2bit(comp_nn_map[idx_0], 0))
-        b[idx] += 0.25*((a[idx+1].y - a[idx].y)/dx - (a[idx].x - a[idx-N].x)/dx); 
-    
-    if (b[idx]!=0) 
-        b[idx] /= ( int2bit(comp_nn_map[idx_0], 0)*int2bit(comp_nn_map[idx_0], 1)*int2bit(comp_nn_map[idx_0], 2) + 
-                    int2bit(comp_nn_map[idx_0], 2)*int2bit(comp_nn_map[idx_0], 3)*int2bit(comp_nn_map[idx_0], 4) + 
-                    int2bit(comp_nn_map[idx_0], 4)*int2bit(comp_nn_map[idx_0], 5)*int2bit(comp_nn_map[idx_0], 6) + 
+        b[idx] += 0.25*((a[idx+1].y - a[idx].y)/dx - (a[idx].x - a[idx-Nx].x)/dy);
+
+    if (b[idx]!=0)
+        b[idx] /= ( int2bit(comp_nn_map[idx_0], 0)*int2bit(comp_nn_map[idx_0], 1)*int2bit(comp_nn_map[idx_0], 2) +
+                    int2bit(comp_nn_map[idx_0], 2)*int2bit(comp_nn_map[idx_0], 3)*int2bit(comp_nn_map[idx_0], 4) +
+                    int2bit(comp_nn_map[idx_0], 4)*int2bit(comp_nn_map[idx_0], 5)*int2bit(comp_nn_map[idx_0], 6) +
                     int2bit(comp_nn_map[idx_0], 6)*int2bit(comp_nn_map[idx_0], 7)*int2bit(comp_nn_map[idx_0], 0))/4.0f;
 
 
     j_1[idx].x = 0;
     j_1[idx].y = 0;
-    
+
     if (int2bit(sc_nn_map[idx_0], 0)){
         j_1[idx].x += +0.5*q_1[0]/m_xx_1[idx_0]*(
-            
-            + psi_1[idx].y * (-(psi_1[idx+1].x - psi_1[idx].x)/dx - q_1[0]*a[idx  ].x*psi_1[idx].y)  
-            + psi_1[idx].x * (+(psi_1[idx+1].y - psi_1[idx].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx].x)            
-            
+
+            + psi_1[idx].y * (-(psi_1[idx+1].x - psi_1[idx].x)/dx - q_1[0]*a[idx  ].x*psi_1[idx].y)
+            + psi_1[idx].x * (+(psi_1[idx+1].y - psi_1[idx].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx].x)
+
         );
     }
 
@@ -321,40 +309,40 @@ void computeJBKernel(int *comp_nn_map, int *sc_nn_map,
         j_1[idx].x += +0.5*q_1[0]/m_xx_1[idx_0]*(
 
             + psi_1[idx].y * (-(psi_1[idx].x - psi_1[idx-1].x)/dx - q_1[0]*a[idx  ].x*psi_1[idx].y)
-            + psi_1[idx].x * (+(psi_1[idx].y - psi_1[idx-1].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx].x)      
-            
+            + psi_1[idx].x * (+(psi_1[idx].y - psi_1[idx-1].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx].x)
+
         );
-    }   
+    }
 
     if (int2bit(sc_nn_map[idx_0], 2)){
         j_1[idx].y += +0.5*q_1[0]/m_yy_1[idx_0]*(
-                         
-            + psi_1[idx].y * (-(psi_1[idx+N].x - psi_1[idx].x)/dx - q_1[0]*a[idx  ].y*psi_1[idx].y)
-            + psi_1[idx].x * (+(psi_1[idx+N].y - psi_1[idx].y)/dx - q_1[0]*a[idx  ].y*psi_1[idx].x) 
-            
-        );  
+
+            + psi_1[idx].y * (-(psi_1[idx+Nx].x - psi_1[idx].x)/dy - q_1[0]*a[idx  ].y*psi_1[idx].y)
+            + psi_1[idx].x * (+(psi_1[idx+Nx].y - psi_1[idx].y)/dy - q_1[0]*a[idx  ].y*psi_1[idx].x)
+
+        );
     }
 
     if (int2bit(sc_nn_map[idx_0], 6)){
         j_1[idx].y += +0.5*q_1[0]/m_yy_1[idx_0]*(
-          
-            + psi_1[idx].y * (-(psi_1[idx].x - psi_1[idx-N].x)/dx - q_1[0]*a[idx  ].y*psi_1[idx].y)
-            + psi_1[idx].x * (+(psi_1[idx].y - psi_1[idx-N].y)/dx - q_1[0]*a[idx  ].y*psi_1[idx].x) 
-            
+
+            + psi_1[idx].y * (-(psi_1[idx].x - psi_1[idx-Nx].x)/dy - q_1[0]*a[idx  ].y*psi_1[idx].y)
+            + psi_1[idx].x * (+(psi_1[idx].y - psi_1[idx-Nx].y)/dy - q_1[0]*a[idx  ].y*psi_1[idx].x)
+
         );
-    }    
-    
+    }
+
     if (MULTICOMPONENT) {
 
     j_2[idx].x = 0;
     j_2[idx].y = 0;
-    
+
     if (int2bit(sc_nn_map[idx_0], 0)){
         j_2[idx].x += +0.5*q_2[0]/m_xx_2[idx_0]*(
-            
-            + psi_2[idx].y * (-(psi_2[idx+1].x - psi_2[idx].x)/dx - q_2[0]*a[idx  ].x*psi_2[idx].y)  
-            + psi_2[idx].x * (+(psi_2[idx+1].y - psi_2[idx].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx].x)            
-            
+
+            + psi_2[idx].y * (-(psi_2[idx+1].x - psi_2[idx].x)/dx - q_2[0]*a[idx  ].x*psi_2[idx].y)
+            + psi_2[idx].x * (+(psi_2[idx+1].y - psi_2[idx].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx].x)
+
         );
     }
 
@@ -362,26 +350,26 @@ void computeJBKernel(int *comp_nn_map, int *sc_nn_map,
         j_2[idx].x += +0.5*q_2[0]/m_xx_2[idx_0]*(
 
             + psi_2[idx].y * (-(psi_2[idx].x - psi_2[idx-1].x)/dx - q_2[0]*a[idx  ].x*psi_2[idx].y)
-            + psi_2[idx].x * (+(psi_2[idx].y - psi_2[idx-1].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx].x)      
-            
+            + psi_2[idx].x * (+(psi_2[idx].y - psi_2[idx-1].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx].x)
+
         );
-    }   
+    }
 
     if (int2bit(sc_nn_map[idx_0], 2)){
         j_2[idx].y += +0.5*q_2[0]/m_yy_2[idx_0]*(
-                         
-            + psi_2[idx].y * (-(psi_2[idx+N].x - psi_2[idx].x)/dx - q_2[0]*a[idx  ].y*psi_2[idx].y)
-            + psi_2[idx].x * (+(psi_2[idx+N].y - psi_2[idx].y)/dx - q_2[0]*a[idx  ].y*psi_2[idx].x) 
-            
-        );  
+
+            + psi_2[idx].y * (-(psi_2[idx+Nx].x - psi_2[idx].x)/dy - q_2[0]*a[idx  ].y*psi_2[idx].y)
+            + psi_2[idx].x * (+(psi_2[idx+Nx].y - psi_2[idx].y)/dy - q_2[0]*a[idx  ].y*psi_2[idx].x)
+
+        );
     }
 
     if (int2bit(sc_nn_map[idx_0], 6)){
         j_2[idx].y += +0.5*q_2[0]/m_yy_2[idx_0]*(
-          
-            + psi_2[idx].y * (-(psi_2[idx].x - psi_2[idx-N].x)/dx - q_2[0]*a[idx  ].y*psi_2[idx].y)
-            + psi_2[idx].x * (+(psi_2[idx].y - psi_2[idx-N].y)/dx - q_2[0]*a[idx  ].y*psi_2[idx].x) 
-            
+
+            + psi_2[idx].y * (-(psi_2[idx].x - psi_2[idx-Nx].x)/dy - q_2[0]*a[idx  ].y*psi_2[idx].y)
+            + psi_2[idx].x * (+(psi_2[idx].y - psi_2[idx-Nx].y)/dy - q_2[0]*a[idx  ].y*psi_2[idx].x)
+
         );
     }
 
@@ -390,15 +378,15 @@ void computeJBKernel(int *comp_nn_map, int *sc_nn_map,
 
 __host__
 void computeJB(int F, int *dev_comp_nn_map, int *dev_sc_nn_map,
-               real *dev_a_1, real *dev_b_1, real *dev_m_xx_1, real *dev_m_yy_1, 
-               real *dev_a_2, real *dev_b_2, real *dev_m_xx_2, real *dev_m_yy_2, 
+               real *dev_a_1, real *dev_b_1, real *dev_m_xx_1, real *dev_m_yy_1,
+               real *dev_a_2, real *dev_b_2, real *dev_m_xx_2, real *dev_m_yy_2,
                real *dev_h, real *dev_q_1, real *dev_q_2,
                real2 *dev_a, real2 *dev_psi_1, real2 *dev_psi_2,
                real* dev_b, real2 *dev_j_1, real2 *dev_j_2){
-                   
+
     computeJBKernel<<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_comp_nn_map, dev_sc_nn_map,
-                                                             dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1, 
-                                                             dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2, 
+                                                             dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1,
+                                                             dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2,
                                                              dev_h, dev_q_1, dev_q_2,
                                                              dev_a, dev_psi_1, dev_psi_2,
                                                              dev_b, dev_j_1, dev_j_2);
@@ -407,105 +395,105 @@ void computeJB(int F, int *dev_comp_nn_map, int *dev_sc_nn_map,
 
 __global__
 void computeAbsGradKernel(int *sc_nn_map,
-    real *q_1, real *q_2, 
+    real *q_1, real *q_2,
     real2 *a, real2 *psi_1, real2 *psi_2,
     real* psi_1_abs, real2 *cd_1,
     real* psi_2_abs, real2 *cd_2){
-    
+
     // This kernel compute the gradient at each site of the bulk
 
     int idx_0 =  blockDim.x*blockIdx.x + threadIdx.x;
-    
-    if(idx_0 >= N*N){
+
+    if(idx_0 >= Nxy){
         return;
     }
 
-    int idx = idx_0 + N*N*blockIdx.y;
+    int idx = idx_0 + Nxy*blockIdx.y;
 
 
     psi_1_abs[idx] = std::sqrt(sqr(psi_1[idx].x) + sqr(psi_1[idx].y));
 
     cd_1[idx].x = 0;
     cd_1[idx].y = 0;
-    
+
     if (int2bit(sc_nn_map[idx_0], 0)){
         cd_1[idx].x += (
-                (+ psi_1[idx].x * (psi_1[idx+1].y - psi_1[idx].y)/dx 
+                (+ psi_1[idx].x * (psi_1[idx+1].y - psi_1[idx].y)/dx
                  - psi_1[idx].y * (psi_1[idx+1].x - psi_1[idx].x)/dx)
                  / (sqr(psi_1[idx].x) + sqr(psi_1[idx].y))
-                 - q_1[0]*(a[idx+1].x + a[idx].x)/2         
+                 - q_1[0]*(a[idx+1].x + a[idx].x)/2
         );
     }
 
     if (int2bit(sc_nn_map[idx_0], 4)){
         cd_1[idx].x += (
-            (+ psi_1[idx].x * (psi_1[idx].y - psi_1[idx-1].y)/dx 
+            (+ psi_1[idx].x * (psi_1[idx].y - psi_1[idx-1].y)/dx
              - psi_1[idx].y * (psi_1[idx].x - psi_1[idx-1].x)/dx)
              / (sqr(psi_1[idx].x) + sqr(psi_1[idx].y))
-             - q_1[0]*(a[idx].x + a[idx-1].x)/2         
+             - q_1[0]*(a[idx].x + a[idx-1].x)/2
         );
-    }   
+    }
 
     if (int2bit(sc_nn_map[idx_0], 2)){
         cd_1[idx].y += (
-            (+ psi_1[idx].x * (psi_1[idx+N].y - psi_1[idx].y)/dx 
-             - psi_1[idx].y * (psi_1[idx+N].x - psi_1[idx].x)/dx)
+            (+ psi_1[idx].x * (psi_1[idx+Nx].y - psi_1[idx].y)/dy
+             - psi_1[idx].y * (psi_1[idx+Nx].x - psi_1[idx].x)/dy)
              / (sqr(psi_1[idx].x) + sqr(psi_1[idx].y))
-             - q_1[0]*(a[idx+N].x - a[idx].y)/2         
+             - q_1[0]*(a[idx+Nx].x - a[idx].y)/2
         );
     }
 
     if (int2bit(sc_nn_map[idx_0], 6)){
         cd_1[idx].y += (
-            (+ psi_1[idx].x * (psi_1[idx].y - psi_1[idx-N].y)/dx 
-             - psi_1[idx].y * (psi_1[idx].x - psi_1[idx-N].x)/dx)
+            (+ psi_1[idx].x * (psi_1[idx].y - psi_1[idx-Nx].y)/dy
+             - psi_1[idx].y * (psi_1[idx].x - psi_1[idx-Nx].x)/dy)
              / (sqr(psi_1[idx].x) + sqr(psi_1[idx].y))
-             - q_1[0]*(a[idx].x - a[idx-N].y)/2        
+             - q_1[0]*(a[idx].x - a[idx-Nx].y)/2
         );
-    }    
-    
+    }
+
     if (MULTICOMPONENT) {
 
     psi_2_abs[idx] = std::sqrt(sqr(psi_2[idx].x) + sqr(psi_2[idx].y));
 
     cd_2[idx].x = 0;
     cd_2[idx].y = 0;
-    
+
     if (int2bit(sc_nn_map[idx_0], 0)){
         cd_2[idx].x += (
-                (+ psi_2[idx].x * (psi_2[idx+1].y - psi_2[idx].y)/dx 
+                (+ psi_2[idx].x * (psi_2[idx+1].y - psi_2[idx].y)/dx
                  - psi_2[idx].y * (psi_2[idx+1].x - psi_2[idx].x)/dx)
                  / (sqr(psi_2[idx].x) + sqr(psi_2[idx].y))
-                 - q_2[0]*(a[idx+1].x + a[idx].x)/2        
+                 - q_2[0]*(a[idx+1].x + a[idx].x)/2
         );
     }
 
     if (int2bit(sc_nn_map[idx_0], 4)){
         cd_2[idx].x += (
-            (+ psi_2[idx].x * (psi_2[idx].y - psi_2[idx-1].y)/dx 
+            (+ psi_2[idx].x * (psi_2[idx].y - psi_2[idx-1].y)/dx
              - psi_2[idx].y * (psi_2[idx].x - psi_2[idx-1].x)/dx)
              / (sqr(psi_2[idx].x) + sqr(psi_2[idx].y))
-             - q_2[0]*(a[idx].x + a[idx-1].x)/2       
+             - q_2[0]*(a[idx].x + a[idx-1].x)/2
         );
-    }   
+    }
 
     if (int2bit(sc_nn_map[idx_0], 2)){
         cd_2[idx].y += (
-            (+ psi_2[idx].x * (psi_2[idx+N].y - psi_2[idx].y)/dx 
-             - psi_2[idx].y * (psi_2[idx+N].x - psi_2[idx].x)/dx)
+            (+ psi_2[idx].x * (psi_2[idx+Nx].y - psi_2[idx].y)/dy
+             - psi_2[idx].y * (psi_2[idx+Nx].x - psi_2[idx].x)/dy)
              / (sqr(psi_2[idx].x) + sqr(psi_2[idx].y))
-             - q_2[0]*(a[idx+N].x - a[idx].y)/2        
+             - q_2[0]*(a[idx+Nx].x - a[idx].y)/2
         );
     }
 
     if (int2bit(sc_nn_map[idx_0], 6)){
         cd_2[idx].y += (
-            (+ psi_2[idx].x * (psi_2[idx].y - psi_2[idx-N].y)/dx 
-             - psi_2[idx].y * (psi_2[idx].x - psi_2[idx-N].x)/dx)
+            (+ psi_2[idx].x * (psi_2[idx].y - psi_2[idx-Nx].y)/dy
+             - psi_2[idx].y * (psi_2[idx].x - psi_2[idx-Nx].x)/dy)
              / (sqr(psi_2[idx].x) + sqr(psi_2[idx].y))
-             - q_2[0]*(a[idx].x - a[idx-N].y)/2       
+             - q_2[0]*(a[idx].x - a[idx-Nx].y)/2
         );
-    }    
+    }
 
     }
 }
@@ -516,9 +504,9 @@ void computeAbsGrad(int F, int *dev_sc_nn_map,
                real2 *dev_a, real2 *dev_psi_1, real2 *dev_psi_2,
                real* dev_psi_1_abs, real2 *dev_cd_1,
                real* dev_psi_2_abs, real2 *dev_cd_2){
-                   
+
     computeAbsGradKernel<<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_sc_nn_map,
-                                                             dev_q_1, dev_q_2, 
+                                                             dev_q_1, dev_q_2,
                                                              dev_a, dev_psi_1, dev_psi_2,
                                                              dev_psi_1_abs, dev_cd_1,
                                                              dev_psi_2_abs, dev_cd_2);
@@ -528,116 +516,116 @@ void computeAbsGrad(int F, int *dev_sc_nn_map,
 
 __global__
 void gradientPsi( int* comp_nn_map, int* sc_nn_map,
-                  real *a_1, real *b_1, real *m_xx_1, real *m_yy_1, 
-                  real *a_2, real *b_2, real *m_xx_2, real *m_yy_2, 
+                  real *a_1, real *b_1, real *m_xx_1, real *m_yy_1,
+                  real *a_2, real *b_2, real *m_xx_2, real *m_yy_2,
                   real *h, real *q_1, real *q_2, real *eta, real *gamma, real *delta,
                   real2 *a, real2 *psi_1, real2 *psi_2,
                   real2 *a_g, real2 *psi_1_g, real2 *psi_2_g){
-    
+
     // This kernel compute the gradient at each site of the bulk
 
     int idx_0 =  blockDim.x*blockIdx.x + threadIdx.x;
 
-    if(idx_0 >= N*N){
+    if(idx_0 >= Nxy){
         return;
     }
 
-    int idx = idx_0 + N*N*blockIdx.y;
+    int idx = idx_0 + Nxy*blockIdx.y;
 
-    real area_factor = (   int2bit(sc_nn_map[idx_0], 0)*int2bit(sc_nn_map[idx_0], 1)*int2bit(sc_nn_map[idx_0], 2) + 
-                           int2bit(sc_nn_map[idx_0], 2)*int2bit(sc_nn_map[idx_0], 3)*int2bit(sc_nn_map[idx_0], 4) + 
-                           int2bit(sc_nn_map[idx_0], 4)*int2bit(sc_nn_map[idx_0], 5)*int2bit(sc_nn_map[idx_0], 6) + 
+    real area_factor = (   int2bit(sc_nn_map[idx_0], 0)*int2bit(sc_nn_map[idx_0], 1)*int2bit(sc_nn_map[idx_0], 2) +
+                           int2bit(sc_nn_map[idx_0], 2)*int2bit(sc_nn_map[idx_0], 3)*int2bit(sc_nn_map[idx_0], 4) +
+                           int2bit(sc_nn_map[idx_0], 4)*int2bit(sc_nn_map[idx_0], 5)*int2bit(sc_nn_map[idx_0], 6) +
                            int2bit(sc_nn_map[idx_0], 6)*int2bit(sc_nn_map[idx_0], 7)*int2bit(sc_nn_map[idx_0], 0))/4.0f;
-    
+
     psi_1_g[idx].x = (2*a_1[idx_0]*psi_1[idx].x + b_1[idx_0]*2*psi_1[idx].x*(sqr(psi_1[idx].x) + sqr(psi_1[idx].y)))*area_factor;
     psi_1_g[idx].y = (2*a_1[idx_0]*psi_1[idx].y + b_1[idx_0]*2*psi_1[idx].y*(sqr(psi_1[idx].x) + sqr(psi_1[idx].y)))*area_factor;
 
     if (int2bit(sc_nn_map[idx_0], 0)){
         psi_1_g[idx].x += 0.5/m_xx_1[idx_0]*(
-            
-            + 1.0/dx * (- (psi_1[idx+1].x - psi_1[idx].x)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].y) 
+
+            + 1.0/dx * (- (psi_1[idx+1].x - psi_1[idx].x)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].y)
             + 1.0/dx * (- (psi_1[idx+1].x - psi_1[idx].x)/dx - q_1[0]*a[idx+1].x*psi_1[idx+1].y)
-                              
-            - q_1[0]*a[idx  ].x * (+ (psi_1[idx+1].y - psi_1[idx].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].x) 
-            
+
+            - q_1[0]*a[idx  ].x * (+ (psi_1[idx+1].y - psi_1[idx].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].x)
+
         ) * (int2bit(sc_nn_map[idx_0], 1) * int2bit(sc_nn_map[idx_0], 2) +
              int2bit(sc_nn_map[idx_0], 6) * int2bit(sc_nn_map[idx_0], 7))/2.0f;
 
         psi_1_g[idx].y += 0.5/m_xx_1[idx_0]*(
-            
-            - 1.0/dx * (+ (psi_1[idx+1].y - psi_1[idx].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].x) 
+
+            - 1.0/dx * (+ (psi_1[idx+1].y - psi_1[idx].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].x)
             - 1.0/dx * (+ (psi_1[idx+1].y - psi_1[idx].y)/dx - q_1[0]*a[idx+1].x*psi_1[idx+1].x)
-                            
-            - q_1[0]*a[idx  ].x * (- (psi_1[idx+1].x - psi_1[idx].x)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].y) 
-            
-        ) * (int2bit(sc_nn_map[idx_0], 1) * int2bit(sc_nn_map[idx_0], 2) + 
+
+            - q_1[0]*a[idx  ].x * (- (psi_1[idx+1].x - psi_1[idx].x)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].y)
+
+        ) * (int2bit(sc_nn_map[idx_0], 1) * int2bit(sc_nn_map[idx_0], 2) +
              int2bit(sc_nn_map[idx_0], 6) * int2bit(sc_nn_map[idx_0], 7))/2.0f;
     }
 
     if (int2bit(sc_nn_map[idx_0], 4)){
         psi_1_g[idx].x += 0.5/m_xx_1[idx_0]*(
-            
-            - 1.0/dx * (- (psi_1[idx].x - psi_1[idx-1].x)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].y) 
+
+            - 1.0/dx * (- (psi_1[idx].x - psi_1[idx-1].x)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].y)
             - 1.0/dx * (- (psi_1[idx].x - psi_1[idx-1].x)/dx - q_1[0]*a[idx-1].x*psi_1[idx-1].y)
-                            
-            - q_1[0]*a[idx  ].x * (+ (psi_1[idx].y - psi_1[idx-1].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].x) 
-            
-        ) * (int2bit(sc_nn_map[idx_0], 2) * int2bit(sc_nn_map[idx_0], 3) + 
+
+            - q_1[0]*a[idx  ].x * (+ (psi_1[idx].y - psi_1[idx-1].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].x)
+
+        ) * (int2bit(sc_nn_map[idx_0], 2) * int2bit(sc_nn_map[idx_0], 3) +
              int2bit(sc_nn_map[idx_0], 5) * int2bit(sc_nn_map[idx_0], 6))/2.0f;
 
         psi_1_g[idx].y += 0.5/m_xx_1[idx_0]*(
-            
-            + 1.0/dx * (+ (psi_1[idx].y - psi_1[idx-1].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].x) 
+
+            + 1.0/dx * (+ (psi_1[idx].y - psi_1[idx-1].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].x)
             + 1.0/dx * (+ (psi_1[idx].y - psi_1[idx-1].y)/dx - q_1[0]*a[idx-1].x*psi_1[idx-1].x)
-                            
-            - q_1[0]*a[idx  ].x * (- (psi_1[idx].x - psi_1[idx-1].x)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].y) 
-            
+
+            - q_1[0]*a[idx  ].x * (- (psi_1[idx].x - psi_1[idx-1].x)/dx - q_1[0]*a[idx  ].x*psi_1[idx  ].y)
+
         ) * (int2bit(sc_nn_map[idx_0], 2) * int2bit(sc_nn_map[idx_0], 3) +
              int2bit(sc_nn_map[idx_0], 5) * int2bit(sc_nn_map[idx_0], 6))/2.0f;
-    }   
+    }
 
     if (int2bit(sc_nn_map[idx_0], 2)){
-        psi_1_g[idx].x += 0.5/m_yy_1[idx_0]*( 
-            
-            + 1.0/dx * (- (psi_1[idx+N].x - psi_1[idx].x)/dx - q_1[0]*a[idx  ].y*psi_1[idx  ].y) 
-            + 1.0/dx * (- (psi_1[idx+N].x - psi_1[idx].x)/dx - q_1[0]*a[idx+N].y*psi_1[idx+N].y)
-                            
-            - q_1[0]*a[idx  ].y * (+ (psi_1[idx+N].y - psi_1[idx].y)/dx - q_1[0]*a[idx  ].y*psi_1[idx  ].x) 
-            
-        ) * (int2bit(sc_nn_map[idx_0], 0) * int2bit(sc_nn_map[idx_0], 1) + 
+        psi_1_g[idx].x += 0.5/m_yy_1[idx_0]*(
+
+            + 1.0/dy * (- (psi_1[idx+Nx].x - psi_1[idx].x)/dy - q_1[0]*a[idx  ].y*psi_1[idx  ].y)
+            + 1.0/dy * (- (psi_1[idx+Nx].x - psi_1[idx].x)/dy - q_1[0]*a[idx+Nx].y*psi_1[idx+Nx].y)
+
+            - q_1[0]*a[idx  ].y * (+ (psi_1[idx+Nx].y - psi_1[idx].y)/dy - q_1[0]*a[idx  ].y*psi_1[idx  ].x)
+
+        ) * (int2bit(sc_nn_map[idx_0], 0) * int2bit(sc_nn_map[idx_0], 1) +
              int2bit(sc_nn_map[idx_0], 3) * int2bit(sc_nn_map[idx_0], 4))/2.0f;
 
         psi_1_g[idx].y += 0.5/m_yy_1[idx_0]*(
-            
-            - 1.0/dx * (+ (psi_1[idx+N].y - psi_1[idx].y)/dx - q_1[0]*a[idx  ].y*psi_1[idx  ].x) 
-            - 1.0/dx * (+ (psi_1[idx+N].y - psi_1[idx].y)/dx - q_1[0]*a[idx+N].y*psi_1[idx+N].x)
-                            
-            - q_1[0]*a[idx  ].y * (- (psi_1[idx+N].x - psi_1[idx].x)/dx - q_1[0]*a[idx  ].y*psi_1[idx  ].y) 
-            
-        ) * (int2bit(sc_nn_map[idx_0], 0) * int2bit(sc_nn_map[idx_0], 1) + 
+
+            - 1.0/dy * (+ (psi_1[idx+Nx].y - psi_1[idx].y)/dy - q_1[0]*a[idx  ].y*psi_1[idx  ].x)
+            - 1.0/dy * (+ (psi_1[idx+Nx].y - psi_1[idx].y)/dy - q_1[0]*a[idx+Nx].y*psi_1[idx+Nx].x)
+
+            - q_1[0]*a[idx  ].y * (- (psi_1[idx+Nx].x - psi_1[idx].x)/dy - q_1[0]*a[idx  ].y*psi_1[idx  ].y)
+
+        ) * (int2bit(sc_nn_map[idx_0], 0) * int2bit(sc_nn_map[idx_0], 1) +
              int2bit(sc_nn_map[idx_0], 3) * int2bit(sc_nn_map[idx_0], 4))/2.0f;
     }
 
     if (int2bit(sc_nn_map[idx_0], 6)){
         psi_1_g[idx].x += 0.5/m_yy_1[idx_0]*(
-            
-            - 1.0/dx * (- (psi_1[idx].x - psi_1[idx-N].x)/dx - q_1[0]*a[idx  ].y*psi_1[idx  ].y) 
-            - 1.0/dx * (- (psi_1[idx].x - psi_1[idx-N].x)/dx - q_1[0]*a[idx-N].y*psi_1[idx-N].y)
-                            
-            - q_1[0]*a[idx  ].y * (+(psi_1[idx].y - psi_1[idx-N].y)/dx - q_1[0]*a[idx  ].y*psi_1[idx  ].x) 
-            
+
+            - 1.0/dy * (- (psi_1[idx].x - psi_1[idx-Nx].x)/dy - q_1[0]*a[idx  ].y*psi_1[idx  ].y)
+            - 1.0/dy * (- (psi_1[idx].x - psi_1[idx-Nx].x)/dy - q_1[0]*a[idx-Nx].y*psi_1[idx-Nx].y)
+
+            - q_1[0]*a[idx  ].y * (+(psi_1[idx].y - psi_1[idx-Nx].y)/dy - q_1[0]*a[idx  ].y*psi_1[idx  ].x)
+
         ) * (int2bit(sc_nn_map[idx_0], 4) * int2bit(sc_nn_map[idx_0], 5) +
              int2bit(sc_nn_map[idx_0], 7) * int2bit(sc_nn_map[idx_0], 0))/2.0f;
 
         psi_1_g[idx].y += 0.5/m_yy_1[idx_0]*(
-            
-            + 1.0/dx * (+ (psi_1[idx].y - psi_1[idx-N].y)/dx - q_1[0]*a[idx  ].y*psi_1[idx  ].x) 
-            + 1.0/dx * (+ (psi_1[idx].y - psi_1[idx-N].y)/dx - q_1[0]*a[idx-N].y*psi_1[idx-N].x)
-                            
-            - q_1[0]*a[idx  ].y * (-(psi_1[idx].x - psi_1[idx-N].x)/dx - q_1[0]*a[idx  ].y*psi_1[idx  ].y) 
-            
+
+            + 1.0/dy * (+ (psi_1[idx].y - psi_1[idx-Nx].y)/dy - q_1[0]*a[idx  ].y*psi_1[idx  ].x)
+            + 1.0/dy * (+ (psi_1[idx].y - psi_1[idx-Nx].y)/dy - q_1[0]*a[idx-Nx].y*psi_1[idx-Nx].x)
+
+            - q_1[0]*a[idx  ].y * (-(psi_1[idx].x - psi_1[idx-Nx].x)/dy - q_1[0]*a[idx  ].y*psi_1[idx  ].y)
+
         ) * (int2bit(sc_nn_map[idx_0], 4) * int2bit(sc_nn_map[idx_0], 5) +
-             int2bit(sc_nn_map[idx_0], 7) * int2bit(sc_nn_map[idx_0], 0))/2.0f;   
+             int2bit(sc_nn_map[idx_0], 7) * int2bit(sc_nn_map[idx_0], 0))/2.0f;
     }
 
     if (MULTICOMPONENT) {
@@ -648,144 +636,144 @@ void gradientPsi( int* comp_nn_map, int* sc_nn_map,
     psi_1_g[idx].x += eta[0]*psi_2[idx].x*area_factor;
     psi_1_g[idx].y += eta[0]*psi_2[idx].y*area_factor;
 
-    psi_2_g[idx].x += eta[0]*psi_1[idx].x*area_factor;    
+    psi_2_g[idx].x += eta[0]*psi_1[idx].x*area_factor;
     psi_2_g[idx].y += eta[0]*psi_1[idx].y*area_factor;
-    #endif 
+    #endif
 
     #ifdef DENSITY_COUPLING
     psi_1_g[idx].x += gamma[0]*psi_1[idx].x*(sqr(psi_2[idx].x) + sqr(psi_2[idx].y))*area_factor;
     psi_1_g[idx].y += gamma[0]*psi_1[idx].y*(sqr(psi_2[idx].x) + sqr(psi_2[idx].y))*area_factor;
 
-    psi_2_g[idx].x += gamma[0]*psi_2[idx].x*(sqr(psi_1[idx].x) + sqr(psi_1[idx].y))*area_factor;    
+    psi_2_g[idx].x += gamma[0]*psi_2[idx].x*(sqr(psi_1[idx].x) + sqr(psi_1[idx].y))*area_factor;
     psi_2_g[idx].y += gamma[0]*psi_2[idx].y*(sqr(psi_1[idx].x) + sqr(psi_1[idx].y))*area_factor;
     #endif
 
     #ifdef BIQUADRATIC_JOSEPHSON_COUPLING
-    psi_1_g[idx].x += delta[0] * ( + psi_2[idx].x * (psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y) 
+    psi_1_g[idx].x += delta[0] * ( + psi_2[idx].x * (psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y)
                                    - psi_2[idx].y * (psi_1[idx].x * psi_2[idx].y - psi_1[idx].y * psi_2[idx].x) )*area_factor;
-    psi_1_g[idx].y += delta[0] * ( + psi_2[idx].y * (psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y) 
-                                   + psi_2[idx].x * (psi_1[idx].x * psi_2[idx].y - psi_1[idx].y * psi_2[idx].x) )*area_factor;    
-    
-    psi_2_g[idx].x += delta[0] * ( + psi_1[idx].x * (psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y) 
+    psi_1_g[idx].y += delta[0] * ( + psi_2[idx].y * (psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y)
+                                   + psi_2[idx].x * (psi_1[idx].x * psi_2[idx].y - psi_1[idx].y * psi_2[idx].x) )*area_factor;
+
+    psi_2_g[idx].x += delta[0] * ( + psi_1[idx].x * (psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y)
                                    + psi_1[idx].y * (psi_1[idx].x * psi_2[idx].y - psi_1[idx].y * psi_2[idx].x) )*area_factor;
-    psi_2_g[idx].y += delta[0] * ( + psi_1[idx].y * (psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y) 
+    psi_2_g[idx].y += delta[0] * ( + psi_1[idx].y * (psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y)
                                    - psi_1[idx].x * (psi_1[idx].x * psi_2[idx].y - psi_1[idx].y * psi_2[idx].x) )*area_factor;
     #endif
 
     if (int2bit(sc_nn_map[idx_0], 0)){
         psi_2_g[idx].x += 0.5/m_xx_2[idx_0]*(
-            
-            + 1.0/dx * (- (psi_2[idx+1].x - psi_2[idx].x)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].y) 
+
+            + 1.0/dx * (- (psi_2[idx+1].x - psi_2[idx].x)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].y)
             + 1.0/dx * (- (psi_2[idx+1].x - psi_2[idx].x)/dx - q_2[0]*a[idx+1].x*psi_2[idx+1].y)
-                              
-            - q_2[0]*a[idx  ].x * (+(psi_2[idx+1].y - psi_2[idx].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].x) 
-            
+
+            - q_2[0]*a[idx  ].x * (+(psi_2[idx+1].y - psi_2[idx].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].x)
+
         ) * (int2bit(sc_nn_map[idx_0], 1) * int2bit(sc_nn_map[idx_0], 2) +
              int2bit(sc_nn_map[idx_0], 6) * int2bit(sc_nn_map[idx_0], 7))/2.0f;
 
         psi_2_g[idx].y += 0.5/m_xx_2[idx_0]*(
-            
-            - 1.0/dx * (+ (psi_2[idx+1].y - psi_2[idx].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].x) 
+
+            - 1.0/dx * (+ (psi_2[idx+1].y - psi_2[idx].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].x)
             - 1.0/dx * (+ (psi_2[idx+1].y - psi_2[idx].y)/dx - q_2[0]*a[idx+1].x*psi_2[idx+1].x)
-                            
-            - q_2[0]*a[idx  ].x   * (- (psi_2[idx+1].x - psi_2[idx].x)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].y) 
-            
-        ) * (int2bit(sc_nn_map[idx_0], 1) * int2bit(sc_nn_map[idx_0], 2) + 
+
+            - q_2[0]*a[idx  ].x   * (- (psi_2[idx+1].x - psi_2[idx].x)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].y)
+
+        ) * (int2bit(sc_nn_map[idx_0], 1) * int2bit(sc_nn_map[idx_0], 2) +
              int2bit(sc_nn_map[idx_0], 6) * int2bit(sc_nn_map[idx_0], 7))/2.0f;
     }
 
     if (int2bit(sc_nn_map[idx_0], 4)){
         psi_2_g[idx].x += 0.5/m_xx_2[idx_0]*(
-            
-            - 1.0/dx * (- (psi_2[idx].x - psi_2[idx-1].x)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].y) 
+
+            - 1.0/dx * (- (psi_2[idx].x - psi_2[idx-1].x)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].y)
             - 1.0/dx * (- (psi_2[idx].x - psi_2[idx-1].x)/dx - q_2[0]*a[idx-1].x*psi_2[idx-1].y)
-                            
-            - q_2[0]*a[idx  ].x * (+ (psi_2[idx].y - psi_2[idx-1].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].x) 
-            
-        ) * (int2bit(sc_nn_map[idx_0], 2) * int2bit(sc_nn_map[idx_0], 3) + 
+
+            - q_2[0]*a[idx  ].x * (+ (psi_2[idx].y - psi_2[idx-1].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].x)
+
+        ) * (int2bit(sc_nn_map[idx_0], 2) * int2bit(sc_nn_map[idx_0], 3) +
              int2bit(sc_nn_map[idx_0], 5) * int2bit(sc_nn_map[idx_0], 6))/2.0f;
 
         psi_2_g[idx].y += 0.5/m_xx_2[idx_0]*(
-            
-            + 1.0/dx * (+ (psi_2[idx].y - psi_2[idx-1].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].x) 
+
+            + 1.0/dx * (+ (psi_2[idx].y - psi_2[idx-1].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].x)
             + 1.0/dx * (+ (psi_2[idx].y - psi_2[idx-1].y)/dx - q_2[0]*a[idx-1].x*psi_2[idx-1].x)
-                            
-            - q_2[0]*a[idx  ].x * (- (psi_2[idx].x - psi_2[idx-1].x)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].y) 
-            
+
+            - q_2[0]*a[idx  ].x * (- (psi_2[idx].x - psi_2[idx-1].x)/dx - q_2[0]*a[idx  ].x*psi_2[idx  ].y)
+
         ) * (int2bit(sc_nn_map[idx_0], 2) * int2bit(sc_nn_map[idx_0], 3) +
              int2bit(sc_nn_map[idx_0], 5) * int2bit(sc_nn_map[idx_0], 6))/2.0f;
-    }   
+    }
 
     if (int2bit(sc_nn_map[idx_0], 2)){
-        psi_2_g[idx].x += 0.5/m_yy_2[idx_0]*( 
-            
-            + 1.0/dx * (- (psi_2[idx+N].x - psi_2[idx].x)/dx - q_2[0]*a[idx  ].y*psi_2[idx  ].y) 
-            + 1.0/dx * (- (psi_2[idx+N].x - psi_2[idx].x)/dx - q_2[0]*a[idx+N].y*psi_2[idx+N].y)
-                            
-            - q_2[0]*a[idx  ].y * (+ (psi_2[idx+N].y - psi_2[idx].y)/dx - q_2[0]*a[idx  ].y*psi_2[idx  ].x) 
-            
-        ) * (int2bit(sc_nn_map[idx_0], 0) * int2bit(sc_nn_map[idx_0], 1) + 
+        psi_2_g[idx].x += 0.5/m_yy_2[idx_0]*(
+
+            + 1.0/dy * (- (psi_2[idx+Nx].x - psi_2[idx].x)/dy - q_2[0]*a[idx  ].y*psi_2[idx  ].y)
+            + 1.0/dy * (- (psi_2[idx+Nx].x - psi_2[idx].x)/dy - q_2[0]*a[idx+Nx].y*psi_2[idx+Nx].y)
+
+            - q_2[0]*a[idx  ].y * (+ (psi_2[idx+Nx].y - psi_2[idx].y)/dy - q_2[0]*a[idx  ].y*psi_2[idx  ].x)
+
+        ) * (int2bit(sc_nn_map[idx_0], 0) * int2bit(sc_nn_map[idx_0], 1) +
              int2bit(sc_nn_map[idx_0], 3) * int2bit(sc_nn_map[idx_0], 4))/2.0f;
 
         psi_2_g[idx].y += 0.5/m_yy_2[idx_0]*(
-            
-            - 1.0/dx * (+ (psi_2[idx+N].y - psi_2[idx].y)/dx - q_2[0]*a[idx  ].y*psi_2[idx  ].x) 
-            - 1.0/dx * (+ (psi_2[idx+N].y - psi_2[idx].y)/dx - q_2[0]*a[idx+N].y*psi_2[idx+N].x)
-                            
-            - q_2[0]*a[idx  ].y * (- (psi_2[idx+N].x - psi_2[idx].x)/dx - q_2[0]*a[idx  ].y*psi_2[idx  ].y) 
-            
-        ) * (int2bit(sc_nn_map[idx_0], 0) * int2bit(sc_nn_map[idx_0], 1) + 
+
+            - 1.0/dy * (+ (psi_2[idx+Nx].y - psi_2[idx].y)/dy - q_2[0]*a[idx  ].y*psi_2[idx  ].x)
+            - 1.0/dy * (+ (psi_2[idx+Nx].y - psi_2[idx].y)/dy - q_2[0]*a[idx+Nx].y*psi_2[idx+Nx].x)
+
+            - q_2[0]*a[idx  ].y * (- (psi_2[idx+Nx].x - psi_2[idx].x)/dy - q_2[0]*a[idx  ].y*psi_2[idx  ].y)
+
+        ) * (int2bit(sc_nn_map[idx_0], 0) * int2bit(sc_nn_map[idx_0], 1) +
              int2bit(sc_nn_map[idx_0], 3) * int2bit(sc_nn_map[idx_0], 4))/2.0f;
     }
 
     if (int2bit(sc_nn_map[idx_0], 6)){
         psi_2_g[idx].x += 0.5/m_yy_2[idx_0]*(
-            
-            - 1.0/dx * (- (psi_2[idx].x - psi_2[idx-N].x)/dx - q_2[0]*a[idx  ].y*psi_2[idx  ].y) 
-            - 1.0/dx * (- (psi_2[idx].x - psi_2[idx-N].x)/dx - q_2[0]*a[idx-N].y*psi_2[idx-N].y)
-                            
-            - q_2[0]*a[idx  ].y * (+(psi_2[idx].y - psi_2[idx-N].y)/dx - q_2[0]*a[idx  ].y*psi_2[idx  ].x) 
-            
+
+            - 1.0/dy * (- (psi_2[idx].x - psi_2[idx-Nx].x)/dy - q_2[0]*a[idx  ].y*psi_2[idx  ].y)
+            - 1.0/dy * (- (psi_2[idx].x - psi_2[idx-Nx].x)/dy - q_2[0]*a[idx-Nx].y*psi_2[idx-Nx].y)
+
+            - q_2[0]*a[idx  ].y * (+(psi_2[idx].y - psi_2[idx-Nx].y)/dy - q_2[0]*a[idx  ].y*psi_2[idx  ].x)
+
         ) * (int2bit(sc_nn_map[idx_0], 4) * int2bit(sc_nn_map[idx_0], 5) +
              int2bit(sc_nn_map[idx_0], 7) * int2bit(sc_nn_map[idx_0], 0))/2.0f;
 
         psi_2_g[idx].y += 0.5/m_yy_2[idx_0]*(
-            
-            + 1.0/dx * (+ (psi_2[idx].y - psi_2[idx-N].y)/dx - q_2[0]*a[idx  ].y*psi_2[idx  ].x) 
-            + 1.0/dx * (+ (psi_2[idx].y - psi_2[idx-N].y)/dx - q_2[0]*a[idx-N].y*psi_2[idx-N].x)
-                            
-            - q_2[0]*a[idx  ].y * (-(psi_2[idx].x - psi_2[idx-N].x)/dx - q_2[0]*a[idx  ].y*psi_2[idx  ].y) 
-            
+
+            + 1.0/dy * (+ (psi_2[idx].y - psi_2[idx-Nx].y)/dy - q_2[0]*a[idx  ].y*psi_2[idx  ].x)
+            + 1.0/dy * (+ (psi_2[idx].y - psi_2[idx-Nx].y)/dy - q_2[0]*a[idx-Nx].y*psi_2[idx-Nx].x)
+
+            - q_2[0]*a[idx  ].y * (-(psi_2[idx].x - psi_2[idx-Nx].x)/dy - q_2[0]*a[idx  ].y*psi_2[idx  ].y)
+
         ) * (int2bit(sc_nn_map[idx_0], 4) * int2bit(sc_nn_map[idx_0], 5) +
-             int2bit(sc_nn_map[idx_0], 7) * int2bit(sc_nn_map[idx_0], 0))/2.0f;   
+             int2bit(sc_nn_map[idx_0], 7) * int2bit(sc_nn_map[idx_0], 0))/2.0f;
     }
     }
 
-    psi_1_g[idx].x *= dx*dx;
-    psi_1_g[idx].y *= dx*dx;   
+    psi_1_g[idx].x *= dx*dy;
+    psi_1_g[idx].y *= dx*dy;
 
-    psi_2_g[idx].x *= dx*dx;
-    psi_2_g[idx].y *= dx*dx; 
+    psi_2_g[idx].x *= dx*dy;
+    psi_2_g[idx].y *= dx*dy;
 }
 
 __global__
 void gradientA( int* comp_nn_map, int* sc_nn_map,
-                real *a_1, real *b_1, real *m_xx_1, real *m_yy_1, 
-                real *a_2, real *b_2, real *m_xx_2, real *m_yy_2, 
+                real *a_1, real *b_1, real *m_xx_1, real *m_yy_1,
+                real *a_2, real *b_2, real *m_xx_2, real *m_yy_2,
                 real *h, real *q_1, real *q_2, real *eta, real *gamma, real *delta,
                 real2 *a, real2 *psi_1, real2 *psi_2,
                 real2 *a_g, real2 *psi_1_g, real2 *psi_2_g
                 ){
-    
+
     // This kernel compute the gradient at each site of the bulk
 
     int idx_0 =  blockDim.x*blockIdx.x + threadIdx.x;
-    
-    if(idx_0 >= N*N){
+
+    if(idx_0 >= Nxy){
         return;
     }
 
-    int idx = idx_0 + N*N*blockIdx.y;
+    int idx = idx_0 + Nxy*blockIdx.y;
 
     a_g[idx].x = 0;
     a_g[idx].y = 0;
@@ -793,10 +781,10 @@ void gradientA( int* comp_nn_map, int* sc_nn_map,
     // Kinetic term
     if (int2bit(sc_nn_map[idx_0], 0)){
         a_g[idx].x += -0.5*q_1[0]/m_xx_1[idx_0]*(
-            
-            + psi_1[idx].y * (-(psi_1[idx+1].x - psi_1[idx].x)/dx - q_1[0]*a[idx  ].x*psi_1[idx].y)  
-            + psi_1[idx].x * (+(psi_1[idx+1].y - psi_1[idx].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx].x)            
-            
+
+            + psi_1[idx].y * (-(psi_1[idx+1].x - psi_1[idx].x)/dx - q_1[0]*a[idx  ].x*psi_1[idx].y)
+            + psi_1[idx].x * (+(psi_1[idx+1].y - psi_1[idx].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx].x)
+
         ) * ( int2bit(sc_nn_map[idx_0], 1) * int2bit(sc_nn_map[idx_0], 2) +
               int2bit(sc_nn_map[idx_0], 6) * int2bit(sc_nn_map[idx_0], 7))/2.0f;
     }
@@ -805,39 +793,39 @@ void gradientA( int* comp_nn_map, int* sc_nn_map,
         a_g[idx].x += -0.5*q_1[0]/m_xx_1[idx_0]*(
 
             + psi_1[idx].y * (-(psi_1[idx].x - psi_1[idx-1].x)/dx - q_1[0]*a[idx  ].x*psi_1[idx].y)
-            + psi_1[idx].x * (+(psi_1[idx].y - psi_1[idx-1].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx].x)      
-            
-        )  * (int2bit(sc_nn_map[idx_0], 2) * int2bit(sc_nn_map[idx_0], 3) + 
+            + psi_1[idx].x * (+(psi_1[idx].y - psi_1[idx-1].y)/dx - q_1[0]*a[idx  ].x*psi_1[idx].x)
+
+        )  * (int2bit(sc_nn_map[idx_0], 2) * int2bit(sc_nn_map[idx_0], 3) +
               int2bit(sc_nn_map[idx_0], 5) * int2bit(sc_nn_map[idx_0], 6))/2.0f;
-    }   
+    }
 
     if (int2bit(sc_nn_map[idx_0], 2)){
         a_g[idx].y += -0.5*q_1[0]/m_yy_1[idx_0]*(
-                         
-            + psi_1[idx].y * (-(psi_1[idx+N].x - psi_1[idx].x)/dx - q_1[0]*a[idx  ].y*psi_1[idx].y)
-            + psi_1[idx].x * (+(psi_1[idx+N].y - psi_1[idx].y)/dx - q_1[0]*a[idx  ].y*psi_1[idx].x) 
-            
-        )  * (int2bit(sc_nn_map[idx_0], 0) * int2bit(sc_nn_map[idx_0], 1) + 
+
+            + psi_1[idx].y * (-(psi_1[idx+Nx].x - psi_1[idx].x)/dy - q_1[0]*a[idx  ].y*psi_1[idx].y)
+            + psi_1[idx].x * (+(psi_1[idx+Nx].y - psi_1[idx].y)/dy - q_1[0]*a[idx  ].y*psi_1[idx].x)
+
+        )  * (int2bit(sc_nn_map[idx_0], 0) * int2bit(sc_nn_map[idx_0], 1) +
               int2bit(sc_nn_map[idx_0], 3) * int2bit(sc_nn_map[idx_0], 4))/2.0f;
     }
 
     if (int2bit(sc_nn_map[idx_0], 6)){
         a_g[idx].y += -0.5*q_1[0]/m_yy_1[idx_0]*(
-          
-            + psi_1[idx].y * (-(psi_1[idx].x - psi_1[idx-N].x)/dx - q_1[0]*a[idx  ].y*psi_1[idx].y)
-            + psi_1[idx].x * (+(psi_1[idx].y - psi_1[idx-N].y)/dx - q_1[0]*a[idx  ].y*psi_1[idx].x) 
-            
+
+            + psi_1[idx].y * (-(psi_1[idx].x - psi_1[idx-Nx].x)/dy - q_1[0]*a[idx  ].y*psi_1[idx].y)
+            + psi_1[idx].x * (+(psi_1[idx].y - psi_1[idx-Nx].y)/dy - q_1[0]*a[idx  ].y*psi_1[idx].x)
+
         ) * (int2bit(sc_nn_map[idx_0], 4) * int2bit(sc_nn_map[idx_0], 5) +
              int2bit(sc_nn_map[idx_0], 7) * int2bit(sc_nn_map[idx_0], 0))/2.0f;
-    }        
-    
+    }
+
     if (MULTICOMPONENT) {
     if (int2bit(sc_nn_map[idx_0], 0)){
         a_g[idx].x += -0.5*q_2[0]/m_xx_2[idx_0]*(
-            
-            + psi_2[idx].y * (-(psi_2[idx+1].x - psi_2[idx].x)/dx - q_2[0]*a[idx  ].x*psi_2[idx].y)  
-            + psi_2[idx].x * (+(psi_2[idx+1].y - psi_2[idx].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx].x)            
-            
+
+            + psi_2[idx].y * (-(psi_2[idx+1].x - psi_2[idx].x)/dx - q_2[0]*a[idx  ].x*psi_2[idx].y)
+            + psi_2[idx].x * (+(psi_2[idx+1].y - psi_2[idx].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx].x)
+
         ) * ( int2bit(sc_nn_map[idx_0], 1) * int2bit(sc_nn_map[idx_0], 2) +
               int2bit(sc_nn_map[idx_0], 6) * int2bit(sc_nn_map[idx_0], 7))/2.0f;
     }
@@ -846,127 +834,127 @@ void gradientA( int* comp_nn_map, int* sc_nn_map,
         a_g[idx].x += -0.5*q_2[0]/m_xx_2[idx_0]*(
 
             + psi_2[idx].y * (-(psi_2[idx].x - psi_2[idx-1].x)/dx - q_2[0]*a[idx  ].x*psi_2[idx].y)
-            + psi_2[idx].x * (+(psi_2[idx].y - psi_2[idx-1].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx].x)      
-            
-        )  * (int2bit(sc_nn_map[idx_0], 2) * int2bit(sc_nn_map[idx_0], 3) + 
+            + psi_2[idx].x * (+(psi_2[idx].y - psi_2[idx-1].y)/dx - q_2[0]*a[idx  ].x*psi_2[idx].x)
+
+        )  * (int2bit(sc_nn_map[idx_0], 2) * int2bit(sc_nn_map[idx_0], 3) +
               int2bit(sc_nn_map[idx_0], 5) * int2bit(sc_nn_map[idx_0], 6))/2.0f;
-    }   
+    }
 
     if (int2bit(sc_nn_map[idx_0], 2)){
         a_g[idx].y += -0.5*q_2[0]/m_yy_2[idx_0]*(
-                         
-            + psi_2[idx].y * (-(psi_2[idx+N].x - psi_2[idx].x)/dx - q_2[0]*a[idx  ].y*psi_2[idx].y)
-            + psi_2[idx].x * (+(psi_2[idx+N].y - psi_2[idx].y)/dx - q_2[0]*a[idx  ].y*psi_2[idx].x) 
-            
-        )  * (int2bit(sc_nn_map[idx_0], 0) * int2bit(sc_nn_map[idx_0], 1) + 
+
+            + psi_2[idx].y * (-(psi_2[idx+Nx].x - psi_2[idx].x)/dy - q_2[0]*a[idx  ].y*psi_2[idx].y)
+            + psi_2[idx].x * (+(psi_2[idx+Nx].y - psi_2[idx].y)/dy - q_2[0]*a[idx  ].y*psi_2[idx].x)
+
+        )  * (int2bit(sc_nn_map[idx_0], 0) * int2bit(sc_nn_map[idx_0], 1) +
               int2bit(sc_nn_map[idx_0], 3) * int2bit(sc_nn_map[idx_0], 4))/2.0f;
     }
 
     if (int2bit(sc_nn_map[idx_0], 6)){
         a_g[idx].y += -0.5*q_2[0]/m_yy_2[idx_0]*(
-          
-            + psi_2[idx].y * (-(psi_2[idx].x - psi_2[idx-N].x)/dx - q_2[0]*a[idx  ].y*psi_2[idx].y)
-            + psi_2[idx].x * (+(psi_2[idx].y - psi_2[idx-N].y)/dx - q_2[0]*a[idx  ].y*psi_2[idx].x) 
-            
+
+            + psi_2[idx].y * (-(psi_2[idx].x - psi_2[idx-Nx].x)/dy - q_2[0]*a[idx  ].y*psi_2[idx].y)
+            + psi_2[idx].x * (+(psi_2[idx].y - psi_2[idx-Nx].y)/dy - q_2[0]*a[idx  ].y*psi_2[idx].x)
+
         ) * (int2bit(sc_nn_map[idx_0], 4) * int2bit(sc_nn_map[idx_0], 5) +
              int2bit(sc_nn_map[idx_0], 7) * int2bit(sc_nn_map[idx_0], 0))/2.0f;
     }
     }
 
 
-    // Curl term 
+    // Curl term
     if(int2bit(comp_nn_map[idx_0], 0)  && int2bit(comp_nn_map[idx_0], 1) && int2bit(comp_nn_map[idx_0], 2)){
-        a_g[idx].x += +0.25/dx*( (a[idx+1].y - a[idx].y)/dx - (a[idx+N].x - a[idx].x)/dx - h[idx_0]);
-        a_g[idx].y += -0.25/dx*( (a[idx+1].y - a[idx].y)/dx - (a[idx+N].x - a[idx].x)/dx - h[idx_0]);
-        
-        a_g[idx].y += -0.25/dx*((a[idx+1].y - a[idx].y    )/dx - (a[idx+N+1].x - a[idx+1].x)/dx - h[idx_0+1]);
-        a_g[idx].x += +0.25/dx*((a[idx+1+N].y - a[idx+N].y)/dx - (a[idx+N].x - a[idx].x    )/dx - h[idx_0+N]);
+        a_g[idx].x += +0.25/dy*( (a[idx+1].y - a[idx].y)/dx - (a[idx+Nx].x - a[idx].x)/dy - h[idx_0]);
+        a_g[idx].y += -0.25/dx*( (a[idx+1].y - a[idx].y)/dx - (a[idx+Nx].x - a[idx].x)/dy - h[idx_0]);
+
+        a_g[idx].y += -0.25/dx*((a[idx+1].y - a[idx].y    )/dx - (a[idx+Nx+1].x - a[idx+1].x)/dy - h[idx_0+1]);
+        a_g[idx].x += +0.25/dy*((a[idx+1+Nx].y - a[idx+Nx].y)/dx - (a[idx+Nx].x - a[idx].x    )/dy - h[idx_0+Nx]);
     }
 
     if(int2bit(comp_nn_map[idx_0], 2) && int2bit(comp_nn_map[idx_0], 3) && int2bit(comp_nn_map[idx_0], 4)){
-        a_g[idx].x += +0.25/dx*((a[idx].y - a[idx-1].y)/dx - (a[idx+N].x - a[idx].x)/dx - h[idx_0]);
-        a_g[idx].y += +0.25/dx*((a[idx].y - a[idx-1].y)/dx - (a[idx+N].x - a[idx].x)/dx - h[idx_0]);
+        a_g[idx].x += +0.25/dy*((a[idx].y - a[idx-1].y)/dx - (a[idx+Nx].x - a[idx].x)/dy - h[idx_0]);
+        a_g[idx].y += +0.25/dx*((a[idx].y - a[idx-1].y)/dx - (a[idx+Nx].x - a[idx].x)/dy - h[idx_0]);
 
-        a_g[idx].x += +0.25/dx*((a[idx+N].y - a[idx+N-1].y)/dx - (a[idx+N].x - a[idx].x    )/dx - h[idx_0+N]);
-        a_g[idx].y += +0.25/dx*((a[idx].y - a[idx-1].y    )/dx - (a[idx+N-1].x - a[idx-1].x)/dx - h[idx_0-1]);
+        a_g[idx].x += +0.25/dy*((a[idx+Nx].y - a[idx+Nx-1].y)/dx - (a[idx+Nx].x - a[idx].x    )/dy - h[idx_0+Nx]);
+        a_g[idx].y += +0.25/dx*((a[idx].y - a[idx-1].y    )/dx - (a[idx+Nx-1].x - a[idx-1].x)/dy - h[idx_0-1]);
     }
-        
+
     if(int2bit(comp_nn_map[idx_0], 4)  && int2bit(comp_nn_map[idx_0], 5) && int2bit(comp_nn_map[idx_0], 6)){
-        a_g[idx].x += -0.25/dx*((a[idx].y - a[idx-1].y)/dx - (a[idx].x - a[idx-N].x)/dx - h[idx_0]);
-        a_g[idx].y += +0.25/dx*((a[idx].y - a[idx-1].y)/dx - (a[idx].x - a[idx-N].x)/dx - h[idx_0]);
-        
-        a_g[idx].y += +0.25/dx*((a[idx].y - a[idx-1].y    )/dx - (a[idx-1].x - a[idx-1-N].x)/dx - h[idx_0-1]);
-        a_g[idx].x += -0.25/dx*((a[idx-N].y - a[idx-N-1].y)/dx - (a[idx].x - a[idx-N].x    )/dx - h[idx_0-N]);
+        a_g[idx].x += -0.25/dy*((a[idx].y - a[idx-1].y)/dx - (a[idx].x - a[idx-Nx].x)/dy - h[idx_0]);
+        a_g[idx].y += +0.25/dx*((a[idx].y - a[idx-1].y)/dx - (a[idx].x - a[idx-Nx].x)/dy - h[idx_0]);
+
+        a_g[idx].y += +0.25/dx*((a[idx].y - a[idx-1].y    )/dx - (a[idx-1].x - a[idx-1-Nx].x)/dy - h[idx_0-1]);
+        a_g[idx].x += -0.25/dy*((a[idx-Nx].y - a[idx-Nx-1].y)/dx - (a[idx].x - a[idx-Nx].x    )/dy - h[idx_0-Nx]);
     }
 
     if(int2bit(comp_nn_map[idx_0], 6) && int2bit(comp_nn_map[idx_0], 7) && int2bit(comp_nn_map[idx_0], 0)){
-        a_g[idx].x += -0.25/dx*((a[idx+1].y - a[idx].y)/dx - (a[idx].x - a[idx-N].x)/dx - h[idx_0]);
-        a_g[idx].y += -0.25/dx*((a[idx+1].y - a[idx].y)/dx - (a[idx].x - a[idx-N].x)/dx - h[idx_0]);
+        a_g[idx].x += -0.25/dy*((a[idx+1].y - a[idx].y)/dx - (a[idx].x - a[idx-Nx].x)/dy - h[idx_0]);
+        a_g[idx].y += -0.25/dx*((a[idx+1].y - a[idx].y)/dx - (a[idx].x - a[idx-Nx].x)/dy - h[idx_0]);
 
-        a_g[idx].x += -0.25/dx*((a[idx-N+1].y - a[idx-N].y)/dx - (a[idx].x - a[idx-N].x    )/dx - h[idx_0-N]);
-        a_g[idx].y += -0.25/dx*((a[idx+1].y - a[idx].y    )/dx - (a[idx+1].x - a[idx+1-N].x)/dx - h[idx_0+1]);    
+        a_g[idx].x += -0.25/dy*((a[idx-Nx+1].y - a[idx-Nx].y)/dx - (a[idx].x - a[idx-Nx].x    )/dy - h[idx_0-Nx]);
+        a_g[idx].y += -0.25/dx*((a[idx+1].y - a[idx].y    )/dx - (a[idx+1].x - a[idx+1-Nx].x)/dy - h[idx_0+1]);
         }
 
-    a_g[idx].x *= dx*dx;
-    a_g[idx].y *= dx*dx;
+    a_g[idx].x *= dx*dy;
+    a_g[idx].y *= dx*dy;
 
 }
 
 
 // __global__
 // void sumGradientAtomic(real2 *a_g, real2 *psi_g, real2 *a_g_old, real2 *psi_g_old, real *g_norm2, real *g_delta_g){
-   
+
 //     // This kernel computes the norm of the gradient and g\cdot\Delta g
 
 
 //     int idx =  blockDim.x*blockIdx.x + threadIdx.x;
-    
 
-//     if(idx >= N*N){
+
+//     if(idx >= Nxy){
 //         return;
 //     }
 
-//     idx += N*N*blockIdx.y;
+//     idx += Nxy*blockIdx.y;
 
 //     // TODO: Bottleneck
-//     atomicAdd(&g_norm2[blockIdx.y],   sqr(a_g[idx].x) + 
-//                                       sqr(a_g[idx].y) + 
-//                                       sqr(psi_g[idx].x) + 
+//     atomicAdd(&g_norm2[blockIdx.y],   sqr(a_g[idx].x) +
+//                                       sqr(a_g[idx].y) +
+//                                       sqr(psi_g[idx].x) +
 //                                       sqr(psi_g[idx].y));
 
 //     atomicAdd(&g_delta_g[blockIdx.y], a_g[idx].x*(a_g[idx].x - a_g_old[idx].x) +
-//                                       a_g[idx].y*(a_g[idx].y - a_g_old[idx].y) +  
+//                                       a_g[idx].y*(a_g[idx].y - a_g_old[idx].y) +
 //                                       psi_g[idx].x*(psi_g[idx].x - psi_g_old[idx].x) +
 //                                       psi_g[idx].y*(psi_g[idx].y - psi_g_old[idx].y) );
 // }
 
 
 __global__
-void gradientDensity(real2 *a_g, real2 *psi_1_g, real2 *psi_2_g, 
-                     real2 *a_g_old, real2 *psi_1_g_old, real2 *psi_2_g_old, 
+void gradientDensity(real2 *a_g, real2 *psi_1_g, real2 *psi_2_g,
+                     real2 *a_g_old, real2 *psi_1_g_old, real2 *psi_2_g_old,
                      real *g_norm2_density, real *g_delta_g_density){
-   
+
     // This kernel computes the norm of the gradient and g\cdot\Delta g
 
 
     int idx =  blockDim.x*blockIdx.x + threadIdx.x;
-    
 
-    if(idx >= N*N){
+
+    if(idx >= Nxy){
         return;
     }
 
-    idx += N*N*blockIdx.y;
+    idx += Nxy*blockIdx.y;
 
-    g_norm2_density[idx] =  sqr(a_g[idx].x) + 
-                            sqr(a_g[idx].y) + 
-                            sqr(psi_1_g[idx].x) + 
+    g_norm2_density[idx] =  sqr(a_g[idx].x) +
+                            sqr(a_g[idx].y) +
+                            sqr(psi_1_g[idx].x) +
                             sqr(psi_1_g[idx].y) +
-                            sqr(psi_2_g[idx].x) + 
+                            sqr(psi_2_g[idx].x) +
                             sqr(psi_2_g[idx].y);
 
     g_delta_g_density[idx] = a_g[idx].x*(a_g[idx].x - a_g_old[idx].x) +
-                             a_g[idx].y*(a_g[idx].y - a_g_old[idx].y) +  
+                             a_g[idx].y*(a_g[idx].y - a_g_old[idx].y) +
                              psi_1_g[idx].x*(psi_1_g[idx].x - psi_1_g_old[idx].x) +
                              psi_1_g[idx].y*(psi_1_g[idx].y - psi_1_g_old[idx].y) +
                              psi_2_g[idx].x*(psi_2_g[idx].x - psi_2_g_old[idx].x) +
@@ -978,33 +966,33 @@ void gradientDensity(real2 *a_g, real2 *psi_1_g, real2 *psi_2_g,
 /********************************************** Step *************************************************/
 
 __global__
-void computeStepDirection( real2 *a, real2 *psi_1, real2 *psi_2, 
-                           real2 *a_g, real2 *psi_1_g, real2 *psi_2_g, 
-                           real2 *a_d, real2 *psi_1_d, real2 *psi_2_d,  
+void computeStepDirection( real2 *a, real2 *psi_1, real2 *psi_2,
+                           real2 *a_g, real2 *psi_1_g, real2 *psi_2_g,
+                           real2 *a_d, real2 *psi_1_d, real2 *psi_2_d,
                            real *g_norm2, real *g_norm2_old, real* g_delta_g, bool nlcg){
 
     // This routinte compute the optimal descend direction
-    
+
     int idx =  blockDim.x*blockIdx.x + threadIdx.x;
-    
-    if(idx >= N*N){
+
+    if(idx >= Nxy){
         return;
     }
 
-    idx += N*N*blockIdx.y;
+    idx += Nxy*blockIdx.y;
 
     real beta = 0;
-    
+
     if(nlcg){
         #if BETA == 1
-        
+
         beta = g_delta_g[blockIdx.y] / g_norm2_old[blockIdx.y];
         beta = max(beta, 0.0f);
-    
+
         #elif BETA == 2
-        
+
         beta = g_norm2[blockIdx.y] / g_norm2_old[blockIdx.y];
-        
+
         #endif
     }
 
@@ -1020,23 +1008,23 @@ void computeStepDirection( real2 *a, real2 *psi_1, real2 *psi_2,
 
 
 __global__
-void polynomialExpansion(int* comp_nn_map, int* sc_nn_map, 
-                         real *a_1, real *b_1, real *m_xx_1, real *m_yy_1, 
+void polynomialExpansion(int* comp_nn_map, int* sc_nn_map,
+                         real *a_1, real *b_1, real *m_xx_1, real *m_yy_1,
                          real *a_2, real *b_2, real *m_xx_2, real *m_yy_2,
                          real* h, real *q_1, real *q_2, real *eta, real *gamma, real *delta,
-                         real2 *a, real2 *psi_1, real2 *psi_2, 
-                         real2 *a_d, real2 *psi_1_d, real2 *psi_2_d, 
+                         real2 *a, real2 *psi_1, real2 *psi_2,
+                         real2 *a_d, real2 *psi_1_d, real2 *psi_2_d,
                          real* fenergy_density, real4* poly_coeff_density){
-        
+
     // Given a state and a direction compute coefficients of polynomial expansion at each site
 
     int idx_0 =  blockDim.x*blockIdx.x + threadIdx.x;
 
-    if(idx_0 >= N*N){
+    if(idx_0 >= Nxy){
         return;
     }
 
-    int idx = idx_0 + N*N*blockIdx.y;
+    int idx = idx_0 + Nxy*blockIdx.y;
 
 
      fenergy_density[idx]      = 0;
@@ -1044,12 +1032,12 @@ void polynomialExpansion(int* comp_nn_map, int* sc_nn_map,
      poly_coeff_density[idx].y = 0;
      poly_coeff_density[idx].z = 0;
      poly_coeff_density[idx].w = 0;
-        
+
     // Nonlinear term
     #ifndef NO_NL
-    real area_factor =  (   int2bit(sc_nn_map[idx_0], 0)*int2bit(sc_nn_map[idx_0], 1)*int2bit(sc_nn_map[idx_0], 2) + 
-                            int2bit(sc_nn_map[idx_0], 2)*int2bit(sc_nn_map[idx_0], 3)*int2bit(sc_nn_map[idx_0], 4) + 
-                            int2bit(sc_nn_map[idx_0], 4)*int2bit(sc_nn_map[idx_0], 5)*int2bit(sc_nn_map[idx_0], 6) + 
+    real area_factor =  (   int2bit(sc_nn_map[idx_0], 0)*int2bit(sc_nn_map[idx_0], 1)*int2bit(sc_nn_map[idx_0], 2) +
+                            int2bit(sc_nn_map[idx_0], 2)*int2bit(sc_nn_map[idx_0], 3)*int2bit(sc_nn_map[idx_0], 4) +
+                            int2bit(sc_nn_map[idx_0], 4)*int2bit(sc_nn_map[idx_0], 5)*int2bit(sc_nn_map[idx_0], 6) +
                             int2bit(sc_nn_map[idx_0], 6)*int2bit(sc_nn_map[idx_0], 7)*int2bit(sc_nn_map[idx_0], 0))/4.0f;
 
     real nl_term[3];
@@ -1057,75 +1045,75 @@ void polynomialExpansion(int* comp_nn_map, int* sc_nn_map,
     nl_term[0] =  (a_1[idx_0]/b_1[idx_0] + sqr(psi_1[idx].x) + sqr(psi_1[idx].y));
     nl_term[1] = +2*(psi_1[idx].x*psi_1_d[idx].x + psi_1[idx].y*psi_1_d[idx].y);
     nl_term[2] = +(psi_1_d[idx].x*psi_1_d[idx].x + psi_1_d[idx].y*psi_1_d[idx].y);
- 
-    fenergy_density[idx]      += b_1[idx_0]*( 0.5*sqr(nl_term[0])                         ) * area_factor*dx*dx;
-    poly_coeff_density[idx].x += b_1[idx_0]*(                       nl_term[0]*nl_term[1] ) * area_factor*dx*dx;
-    poly_coeff_density[idx].y += b_1[idx_0]*( 0.5*sqr(nl_term[1]) + nl_term[0]*nl_term[2] ) * area_factor*dx*dx;
-    poly_coeff_density[idx].z += b_1[idx_0]*(                       nl_term[1]*nl_term[2] ) * area_factor*dx*dx;
-    poly_coeff_density[idx].w += b_1[idx_0]*( 0.5*sqr(nl_term[2])                         ) * area_factor*dx*dx;
+
+    fenergy_density[idx]      += b_1[idx_0]*( 0.5*sqr(nl_term[0])                         ) * area_factor*dx*dy;
+    poly_coeff_density[idx].x += b_1[idx_0]*(                       nl_term[0]*nl_term[1] ) * area_factor*dx*dy;
+    poly_coeff_density[idx].y += b_1[idx_0]*( 0.5*sqr(nl_term[1]) + nl_term[0]*nl_term[2] ) * area_factor*dx*dy;
+    poly_coeff_density[idx].z += b_1[idx_0]*(                       nl_term[1]*nl_term[2] ) * area_factor*dx*dy;
+    poly_coeff_density[idx].w += b_1[idx_0]*( 0.5*sqr(nl_term[2])                         ) * area_factor*dx*dy;
 
     if (MULTICOMPONENT) {
 
     nl_term[0] =  (a_2[idx_0]/b_2[idx_0] + sqr(psi_2[idx].x) + sqr(psi_2[idx].y));
     nl_term[1] = +2*(psi_2[idx].x*psi_2_d[idx].x + psi_2[idx].y*psi_2_d[idx].y);
     nl_term[2] = +(psi_2_d[idx].x*psi_2_d[idx].x + psi_2_d[idx].y*psi_2_d[idx].y);
- 
-    fenergy_density[idx]      += b_2[idx_0]*( 0.5*sqr(nl_term[0])                         ) * area_factor*dx*dx;
-    poly_coeff_density[idx].x += b_2[idx_0]*(                       nl_term[0]*nl_term[1] ) * area_factor*dx*dx;
-    poly_coeff_density[idx].y += b_2[idx_0]*( 0.5*sqr(nl_term[1]) + nl_term[0]*nl_term[2] ) * area_factor*dx*dx;
-    poly_coeff_density[idx].z += b_2[idx_0]*(                       nl_term[1]*nl_term[2] ) * area_factor*dx*dx;
-    poly_coeff_density[idx].w += b_2[idx_0]*( 0.5*sqr(nl_term[2])                         ) * area_factor*dx*dx;
-    
+
+    fenergy_density[idx]      += b_2[idx_0]*( 0.5*sqr(nl_term[0])                         ) * area_factor*dx*dy;
+    poly_coeff_density[idx].x += b_2[idx_0]*(                       nl_term[0]*nl_term[1] ) * area_factor*dx*dy;
+    poly_coeff_density[idx].y += b_2[idx_0]*( 0.5*sqr(nl_term[1]) + nl_term[0]*nl_term[2] ) * area_factor*dx*dy;
+    poly_coeff_density[idx].z += b_2[idx_0]*(                       nl_term[1]*nl_term[2] ) * area_factor*dx*dy;
+    poly_coeff_density[idx].w += b_2[idx_0]*( 0.5*sqr(nl_term[2])                         ) * area_factor*dx*dy;
+
     #ifdef BILINEAR_JOSEPHSON_COUPLING
-    fenergy_density[idx]      += eta[0] * (psi_1[idx].x*psi_2[idx].x + psi_1[idx].y*psi_2[idx].y) * area_factor*dx*dx;
-    poly_coeff_density[idx].x += eta[0] * (psi_1_d[idx].x*psi_2[idx].x + psi_1_d[idx].y*psi_2[idx].y + 
-                                           psi_1[idx].x*psi_2_d[idx].x + psi_1[idx].y*psi_2_d[idx].y ) * area_factor*dx*dx;
-    poly_coeff_density[idx].y += eta[0] * (psi_1_d[idx].x*psi_2_d[idx].x + psi_1_d[idx].y*psi_2_d[idx].y) * area_factor*dx*dx;
+    fenergy_density[idx]      += eta[0] * (psi_1[idx].x*psi_2[idx].x + psi_1[idx].y*psi_2[idx].y) * area_factor*dx*dy;
+    poly_coeff_density[idx].x += eta[0] * (psi_1_d[idx].x*psi_2[idx].x + psi_1_d[idx].y*psi_2[idx].y +
+                                           psi_1[idx].x*psi_2_d[idx].x + psi_1[idx].y*psi_2_d[idx].y ) * area_factor*dx*dy;
+    poly_coeff_density[idx].y += eta[0] * (psi_1_d[idx].x*psi_2_d[idx].x + psi_1_d[idx].y*psi_2_d[idx].y) * area_factor*dx*dy;
     #endif
 
     #ifdef DENSITY_COUPLING
-    fenergy_density[idx]      += gamma[0]/2.0 * (sqr(psi_1[idx].x) + sqr(psi_1[idx].y)) * 
-                                                (sqr(psi_2[idx].x) + sqr(psi_2[idx].y)) * area_factor*dx*dx;
+    fenergy_density[idx]      += gamma[0]/2.0 * (sqr(psi_1[idx].x) + sqr(psi_1[idx].y)) *
+                                                (sqr(psi_2[idx].x) + sqr(psi_2[idx].y)) * area_factor*dx*dy;
 
-    poly_coeff_density[idx].x += gamma[0]/2.0 * (2.0 * (psi_1[idx].x*psi_1_d[idx].x + psi_1[idx].y*psi_1_d[idx].y) * (sqr(psi_2[idx].x) + sqr(psi_2[idx].y)) +  
-                                                 2.0 * (psi_2[idx].x*psi_2_d[idx].x + psi_2[idx].y*psi_2_d[idx].y) * (sqr(psi_1[idx].x) + sqr(psi_1[idx].y)) ) * area_factor*dx*dx;
+    poly_coeff_density[idx].x += gamma[0]/2.0 * (2.0 * (psi_1[idx].x*psi_1_d[idx].x + psi_1[idx].y*psi_1_d[idx].y) * (sqr(psi_2[idx].x) + sqr(psi_2[idx].y)) +
+                                                 2.0 * (psi_2[idx].x*psi_2_d[idx].x + psi_2[idx].y*psi_2_d[idx].y) * (sqr(psi_1[idx].x) + sqr(psi_1[idx].y)) ) * area_factor*dx*dy;
 
     poly_coeff_density[idx].y += gamma[0]/2.0 * (4.0 * (psi_1[idx].x*psi_1_d[idx].x + psi_1[idx].y*psi_1_d[idx].y) * (psi_2[idx].x*psi_2_d[idx].x + psi_2[idx].y*psi_2_d[idx].y) +
-                                                       (sqr(psi_1[idx].x) + sqr(psi_1[idx].y)) * (sqr(psi_2_d[idx].x) + sqr(psi_2_d[idx].y)) + 
-                                                       (sqr(psi_2[idx].x) + sqr(psi_2[idx].y)) * (sqr(psi_1_d[idx].x) + sqr(psi_1_d[idx].y)) ) * area_factor*dx*dx;  
-                                                         
-    poly_coeff_density[idx].z += gamma[0]/2.0 * (2.0 * (psi_1[idx].x*psi_1_d[idx].x + psi_1[idx].y*psi_1_d[idx].y) * (sqr(psi_2_d[idx].x) + sqr(psi_2_d[idx].y)) +
-                                                 2.0 * (psi_2[idx].x*psi_2_d[idx].x + psi_2[idx].y*psi_2_d[idx].y) * (sqr(psi_1_d[idx].x) + sqr(psi_1_d[idx].y)) ) * area_factor*dx*dx;
+                                                       (sqr(psi_1[idx].x) + sqr(psi_1[idx].y)) * (sqr(psi_2_d[idx].x) + sqr(psi_2_d[idx].y)) +
+                                                       (sqr(psi_2[idx].x) + sqr(psi_2[idx].y)) * (sqr(psi_1_d[idx].x) + sqr(psi_1_d[idx].y)) ) * area_factor*dx*dy;
 
-    poly_coeff_density[idx].w += gamma[0]/2.0 * ( (sqr(psi_1_d[idx].x) + sqr(psi_1_d[idx].y)) * (sqr(psi_2_d[idx].x) + sqr(psi_2_d[idx].y)) ) * area_factor*dx*dx;
+    poly_coeff_density[idx].z += gamma[0]/2.0 * (2.0 * (psi_1[idx].x*psi_1_d[idx].x + psi_1[idx].y*psi_1_d[idx].y) * (sqr(psi_2_d[idx].x) + sqr(psi_2_d[idx].y)) +
+                                                 2.0 * (psi_2[idx].x*psi_2_d[idx].x + psi_2[idx].y*psi_2_d[idx].y) * (sqr(psi_1_d[idx].x) + sqr(psi_1_d[idx].y)) ) * area_factor*dx*dy;
+
+    poly_coeff_density[idx].w += gamma[0]/2.0 * ( (sqr(psi_1_d[idx].x) + sqr(psi_1_d[idx].y)) * (sqr(psi_2_d[idx].x) + sqr(psi_2_d[idx].y)) ) * area_factor*dx*dy;
     #endif
 
     #ifdef BIQUADRATIC_JOSEPHSON_COUPLING
-    fenergy_density[idx]      +=  delta[0]/2.0 * (+ sqr(psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y) 
-                                                  - sqr(psi_1[idx].x * psi_2[idx].y - psi_1[idx].y * psi_2[idx].x) 
-                                                 ) * area_factor*dx*dx;
+    fenergy_density[idx]      +=  delta[0]/2.0 * (+ sqr(psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y)
+                                                  - sqr(psi_1[idx].x * psi_2[idx].y - psi_1[idx].y * psi_2[idx].x)
+                                                 ) * area_factor*dx*dy;
 
-    poly_coeff_density[idx].x +=  delta[0]/2.0 * ( + 2.0 * (+ psi_1[idx].x*psi_2_d[idx].x + psi_1_d[idx].x*psi_2[idx].x 
+    poly_coeff_density[idx].x +=  delta[0]/2.0 * ( + 2.0 * (+ psi_1[idx].x*psi_2_d[idx].x + psi_1_d[idx].x*psi_2[idx].x
                                                          + psi_1[idx].y*psi_2_d[idx].y + psi_1_d[idx].y*psi_2[idx].y) * (psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y)
 
-                                                   - 2.0 * (+ psi_1[idx].x*psi_2_d[idx].y + psi_1_d[idx].x*psi_2[idx].y 
+                                                   - 2.0 * (+ psi_1[idx].x*psi_2_d[idx].y + psi_1_d[idx].x*psi_2[idx].y
                                                             - psi_1[idx].y*psi_2_d[idx].x - psi_1_d[idx].y*psi_2[idx].x) * (psi_1[idx].x * psi_2[idx].y - psi_1[idx].y * psi_2[idx].x)
-                                                 ) * area_factor*dx*dx;
+                                                 ) * area_factor*dx*dy;
 
-    poly_coeff_density[idx].y +=  delta[0]/2.0 * ( + sqr(psi_1[idx].x*psi_2_d[idx].x + psi_1_d[idx].x*psi_2[idx].x + psi_1[idx].y*psi_2_d[idx].y + psi_1_d[idx].y*psi_2[idx].y) 
+    poly_coeff_density[idx].y +=  delta[0]/2.0 * ( + sqr(psi_1[idx].x*psi_2_d[idx].x + psi_1_d[idx].x*psi_2[idx].x + psi_1[idx].y*psi_2_d[idx].y + psi_1_d[idx].y*psi_2[idx].y)
                                                    - sqr(psi_1[idx].x*psi_2_d[idx].y + psi_1_d[idx].x*psi_2[idx].y - psi_1[idx].y*psi_2_d[idx].x - psi_1_d[idx].y*psi_2[idx].x)
 
                                                    + 2.0 * (psi_1[idx].x * psi_2[idx].x + psi_1[idx].y * psi_2[idx].y) * (psi_1_d[idx].x * psi_2_d[idx].x + psi_1_d[idx].y * psi_2_d[idx].y)
                                                    - 2.0 * (psi_1[idx].x * psi_2[idx].y - psi_1[idx].y * psi_2[idx].x) * (psi_1_d[idx].x * psi_2_d[idx].y - psi_1_d[idx].y * psi_2_d[idx].x)
-                                                 ) * area_factor*dx*dx;  
-                                                         
-    poly_coeff_density[idx].z +=  delta[0]/2.0 * ( + 2.0 * (psi_1[idx].x*psi_2_d[idx].x + psi_1_d[idx].x*psi_2[idx].x + psi_1[idx].y*psi_2_d[idx].y + psi_1_d[idx].y*psi_2[idx].y) * (psi_1_d[idx].x * psi_2_d[idx].x + psi_1_d[idx].y * psi_2_d[idx].y) 
-                                                   - 2.0 * (psi_1[idx].x*psi_2_d[idx].y + psi_1_d[idx].x*psi_2[idx].y - psi_1[idx].y*psi_2_d[idx].x - psi_1_d[idx].y*psi_2[idx].x) * (psi_1_d[idx].x * psi_2_d[idx].y - psi_1_d[idx].y * psi_2_d[idx].x) 
-                                                 ) * area_factor*dx*dx; 
+                                                 ) * area_factor*dx*dy;
 
-    poly_coeff_density[idx].w +=  delta[0]/2.0 * (+ sqr(psi_1_d[idx].x * psi_2_d[idx].x + psi_1_d[idx].y * psi_2_d[idx].y) 
-                                                  - sqr(psi_1_d[idx].x * psi_2_d[idx].y - psi_1_d[idx].y * psi_2_d[idx].x) 
-                                                 ) * area_factor*dx*dx;
+    poly_coeff_density[idx].z +=  delta[0]/2.0 * ( + 2.0 * (psi_1[idx].x*psi_2_d[idx].x + psi_1_d[idx].x*psi_2[idx].x + psi_1[idx].y*psi_2_d[idx].y + psi_1_d[idx].y*psi_2[idx].y) * (psi_1_d[idx].x * psi_2_d[idx].x + psi_1_d[idx].y * psi_2_d[idx].y)
+                                                   - 2.0 * (psi_1[idx].x*psi_2_d[idx].y + psi_1_d[idx].x*psi_2[idx].y - psi_1[idx].y*psi_2_d[idx].x - psi_1_d[idx].y*psi_2[idx].x) * (psi_1_d[idx].x * psi_2_d[idx].y - psi_1_d[idx].y * psi_2_d[idx].x)
+                                                 ) * area_factor*dx*dy;
+
+    poly_coeff_density[idx].w +=  delta[0]/2.0 * (+ sqr(psi_1_d[idx].x * psi_2_d[idx].x + psi_1_d[idx].y * psi_2_d[idx].y)
+                                                  - sqr(psi_1_d[idx].x * psi_2_d[idx].y - psi_1_d[idx].y * psi_2_d[idx].x)
+                                                 ) * area_factor*dx*dy;
     #endif
     }
     #endif
@@ -1135,43 +1123,43 @@ void polynomialExpansion(int* comp_nn_map, int* sc_nn_map,
     if (!THIN_FILM) {
     real em_term[2];
     if(int2bit(comp_nn_map[idx_0], 0) && int2bit(comp_nn_map[idx_0], 1) && int2bit(comp_nn_map[idx_0], 2)){
-        em_term[0] = ((a[idx+1].y - a[idx].y)/dx - (a[idx+N].x - a[idx].x)/dx - h[idx_0]);
-        em_term[1] = ((a_d[idx+1].y - a_d[idx].y)/dx - (a_d[idx+N].x - a_d[idx].x)/dx);
+        em_term[0] = ((a[idx+1].y - a[idx].y)/dx - (a[idx+Nx].x - a[idx].x)/dy - h[idx_0]);
+        em_term[1] = ((a_d[idx+1].y - a_d[idx].y)/dx - (a_d[idx+Nx].x - a_d[idx].x)/dy);
 
-        fenergy_density[idx] +=      ( 0.5*sqr(em_term[0])                         )*0.25*dx*dx;
-        poly_coeff_density[idx].x += (                       em_term[0]*em_term[1] )*0.25*dx*dx;
-        poly_coeff_density[idx].y += ( 0.5*sqr(em_term[1])                         )*0.25*dx*dx;
+        fenergy_density[idx] +=      ( 0.5*sqr(em_term[0])                         )*0.25*dx*dy;
+        poly_coeff_density[idx].x += (                       em_term[0]*em_term[1] )*0.25*dx*dy;
+        poly_coeff_density[idx].y += ( 0.5*sqr(em_term[1])                         )*0.25*dx*dy;
     }
-    
-    if(int2bit(comp_nn_map[idx_0], 2) && int2bit(comp_nn_map[idx_0],3) && int2bit(comp_nn_map[idx_0], 4)){
-        em_term[0] = ((a[idx].y - a[idx-1].y)/dx - (a[idx+N].x - a[idx].x)/dx - h[idx_0]);
-        em_term[1] = ((a_d[idx].y - a_d[idx-1].y)/dx - (a_d[idx+N].x - a_d[idx].x)/dx);
 
-        fenergy_density[idx] +=      ( 0.5*sqr(em_term[0])                         )*0.25*dx*dx;
-        poly_coeff_density[idx].x += (                       em_term[0]*em_term[1] )*0.25*dx*dx;
-        poly_coeff_density[idx].y += ( 0.5*sqr(em_term[1])                         )*0.25*dx*dx;
+    if(int2bit(comp_nn_map[idx_0], 2) && int2bit(comp_nn_map[idx_0],3) && int2bit(comp_nn_map[idx_0], 4)){
+        em_term[0] = ((a[idx].y - a[idx-1].y)/dx - (a[idx+Nx].x - a[idx].x)/dy - h[idx_0]);
+        em_term[1] = ((a_d[idx].y - a_d[idx-1].y)/dx - (a_d[idx+Nx].x - a_d[idx].x)/dy);
+
+        fenergy_density[idx] +=      ( 0.5*sqr(em_term[0])                         )*0.25*dx*dy;
+        poly_coeff_density[idx].x += (                       em_term[0]*em_term[1] )*0.25*dx*dy;
+        poly_coeff_density[idx].y += ( 0.5*sqr(em_term[1])                         )*0.25*dx*dy;
     }
 
     if(int2bit(comp_nn_map[idx_0], 4) && int2bit(comp_nn_map[idx_0], 5) && int2bit(comp_nn_map[idx_0], 6)){
-        em_term[0] = ((a[idx].y - a[idx-1].y)/dx - (a[idx].x - a[idx-N].x)/dx - h[idx_0]);
-        em_term[1] = ((a_d[idx].y - a_d[idx-1].y)/dx - (a_d[idx].x - a_d[idx-N].x)/dx);
+        em_term[0] = ((a[idx].y - a[idx-1].y)/dx - (a[idx].x - a[idx-Nx].x)/dy - h[idx_0]);
+        em_term[1] = ((a_d[idx].y - a_d[idx-1].y)/dx - (a_d[idx].x - a_d[idx-Nx].x)/dy);
 
-        fenergy_density[idx] +=      ( 0.5*sqr(em_term[0])                         )*0.25*dx*dx;
-        poly_coeff_density[idx].x += (                       em_term[0]*em_term[1] )*0.25*dx*dx;
-        poly_coeff_density[idx].y += ( 0.5*sqr(em_term[1])                         )*0.25*dx*dx;
+        fenergy_density[idx] +=      ( 0.5*sqr(em_term[0])                         )*0.25*dx*dy;
+        poly_coeff_density[idx].x += (                       em_term[0]*em_term[1] )*0.25*dx*dy;
+        poly_coeff_density[idx].y += ( 0.5*sqr(em_term[1])                         )*0.25*dx*dy;
     }
 
     if(int2bit(comp_nn_map[idx_0], 6) && int2bit(comp_nn_map[idx_0], 7) &&  int2bit(comp_nn_map[idx_0], 0)){
-        em_term[0] = ((a[idx+1].y - a[idx].y)/dx - (a[idx].x - a[idx-N].x)/dx - h[idx_0]);
-        em_term[1] = ((a_d[idx+1].y - a_d[idx].y)/dx - (a_d[idx].x - a_d[idx-N].x)/dx);
+        em_term[0] = ((a[idx+1].y - a[idx].y)/dx - (a[idx].x - a[idx-Nx].x)/dy - h[idx_0]);
+        em_term[1] = ((a_d[idx+1].y - a_d[idx].y)/dx - (a_d[idx].x - a_d[idx-Nx].x)/dy);
 
-        fenergy_density[idx] +=      ( 0.5*sqr(em_term[0])                         )*0.25*dx*dx;
-        poly_coeff_density[idx].x += (                       em_term[0]*em_term[1] )*0.25*dx*dx;
-        poly_coeff_density[idx].y += ( 0.5*sqr(em_term[1])                         )*0.25*dx*dx;
+        fenergy_density[idx] +=      ( 0.5*sqr(em_term[0])                         )*0.25*dx*dy;
+        poly_coeff_density[idx].x += (                       em_term[0]*em_term[1] )*0.25*dx*dy;
+        poly_coeff_density[idx].y += ( 0.5*sqr(em_term[1])                         )*0.25*dx*dy;
     }
     }
     #endif
-    
+
     // Kinetic term
     #ifndef NO_KINETIC
     real coeff_x = (int2bit(sc_nn_map[idx_0], 1)*int2bit(sc_nn_map[idx_0], 2) + int2bit(sc_nn_map[idx_0], 6)*int2bit(sc_nn_map[idx_0], 7))/2.0f;
@@ -1179,110 +1167,110 @@ void polynomialExpansion(int* comp_nn_map, int* sc_nn_map,
 
     real kinetic_term_x[4][3];
     real kinetic_term_y[4][3];
-    
+
     if(int2bit(sc_nn_map[idx_0], 0)){
         kinetic_term_x[0][0] = (-(psi_1[idx + 1].x - psi_1[idx].x)/dx - q_1[0]*a[idx    ].x*psi_1[idx    ].y) ;
         kinetic_term_x[1][0] = (-(psi_1[idx + 1].x - psi_1[idx].x)/dx - q_1[0]*a[idx + 1].x*psi_1[idx + 1].y) ;
-        kinetic_term_x[2][0] = (+(psi_1[idx + 1].y - psi_1[idx].y)/dx - q_1[0]*a[idx    ].x*psi_1[idx    ].x) ; 
+        kinetic_term_x[2][0] = (+(psi_1[idx + 1].y - psi_1[idx].y)/dx - q_1[0]*a[idx    ].x*psi_1[idx    ].x) ;
         kinetic_term_x[3][0] = (+(psi_1[idx + 1].y - psi_1[idx].y)/dx - q_1[0]*a[idx + 1].x*psi_1[idx + 1].x) ;
 
         kinetic_term_x[0][1] = (-(psi_1_d[idx + 1].x - psi_1_d[idx].x)/dx - q_1[0]*a[idx    ].x*psi_1_d[idx    ].y + a_d[idx    ].x*psi_1[idx    ].y) ;
         kinetic_term_x[1][1] = (-(psi_1_d[idx + 1].x - psi_1_d[idx].x)/dx - q_1[0]*a[idx + 1].x*psi_1_d[idx + 1].y + a_d[idx + 1].x*psi_1[idx + 1].y) ;
-        kinetic_term_x[2][1] = (+(psi_1_d[idx + 1].y - psi_1_d[idx].y)/dx - q_1[0]*a[idx    ].x*psi_1_d[idx    ].x + a_d[idx    ].x*psi_1[idx    ].x) ; 
+        kinetic_term_x[2][1] = (+(psi_1_d[idx + 1].y - psi_1_d[idx].y)/dx - q_1[0]*a[idx    ].x*psi_1_d[idx    ].x + a_d[idx    ].x*psi_1[idx    ].x) ;
         kinetic_term_x[3][1] = (+(psi_1_d[idx + 1].y - psi_1_d[idx].y)/dx - q_1[0]*a[idx + 1].x*psi_1_d[idx + 1].x + a_d[idx + 1].x*psi_1[idx + 1].x) ;
 
         kinetic_term_x[0][2] = -q_1[0]*a_d[idx    ].x*psi_1_d[idx    ].y;
         kinetic_term_x[1][2] = -q_1[0]*a_d[idx + 1].x*psi_1_d[idx + 1].y;
-        kinetic_term_x[2][2] = -q_1[0]*a_d[idx    ].x*psi_1_d[idx    ].x; 
+        kinetic_term_x[2][2] = -q_1[0]*a_d[idx    ].x*psi_1_d[idx    ].x;
         kinetic_term_x[3][2] = -q_1[0]*a_d[idx + 1].x*psi_1_d[idx + 1].x;
-        
+
         fenergy_density[idx] += (
             + 0.5*sqr(kinetic_term_x[0][0])
             + 0.5*sqr(kinetic_term_x[1][0])
             + 0.5*sqr(kinetic_term_x[2][0])
             + 0.5*sqr(kinetic_term_x[3][0])
-            )/(2*m_xx_1[idx_0])*coeff_x*dx*dx;
+            )/(2*m_xx_1[idx_0])*coeff_x*dx*dy;
 
         poly_coeff_density[idx].x += (
                 + (kinetic_term_x[0][0])*(kinetic_term_x[0][1])
                 + (kinetic_term_x[1][0])*(kinetic_term_x[1][1])
                 + (kinetic_term_x[2][0])*(kinetic_term_x[2][1])
                 + (kinetic_term_x[3][0])*(kinetic_term_x[3][1])
-                )/(2*m_xx_1[idx_0])*coeff_x*dx*dx;
+                )/(2*m_xx_1[idx_0])*coeff_x*dx*dy;
 
         poly_coeff_density[idx].y += (
                 + 0.5*sqr(kinetic_term_x[0][1]) + (kinetic_term_x[0][0])*(kinetic_term_x[0][2])
                 + 0.5*sqr(kinetic_term_x[1][1]) + (kinetic_term_x[1][0])*(kinetic_term_x[1][2])
                 + 0.5*sqr(kinetic_term_x[2][1]) + (kinetic_term_x[2][0])*(kinetic_term_x[2][2])
                 + 0.5*sqr(kinetic_term_x[3][1]) + (kinetic_term_x[3][0])*(kinetic_term_x[3][2])
-                )/(2*m_xx_1[idx_0])*coeff_x*dx*dx;
-    
+                )/(2*m_xx_1[idx_0])*coeff_x*dx*dy;
+
         poly_coeff_density[idx].z += (
                 + (kinetic_term_x[0][1])*(kinetic_term_x[0][2])
                 + (kinetic_term_x[1][1])*(kinetic_term_x[1][2])
                 + (kinetic_term_x[2][1])*(kinetic_term_x[2][2])
                 + (kinetic_term_x[3][1])*(kinetic_term_x[3][2])
-                )/(2*m_xx_1[idx_0])*coeff_x*dx*dx;
+                )/(2*m_xx_1[idx_0])*coeff_x*dx*dy;
 
         poly_coeff_density[idx].w += (
                 + 0.5*sqr(kinetic_term_x[0][2])
                 + 0.5*sqr(kinetic_term_x[1][2])
                 + 0.5*sqr(kinetic_term_x[2][2])
                 + 0.5*sqr(kinetic_term_x[3][2])
-                )/(2*m_xx_1[idx_0])*coeff_x*dx*dx;                
+                )/(2*m_xx_1[idx_0])*coeff_x*dx*dy;
     }
 
-        
-    if(int2bit(sc_nn_map[idx_0], 2)){
-        kinetic_term_y[0][0] = (-(psi_1[idx + N].x - psi_1[idx].x)/dx - q_1[0]*a[idx    ].y*psi_1[idx    ].y) ;
-        kinetic_term_y[1][0] = (-(psi_1[idx + N].x - psi_1[idx].x)/dx - q_1[0]*a[idx + N].y*psi_1[idx + N].y) ;
-        kinetic_term_y[2][0] = (+(psi_1[idx + N].y - psi_1[idx].y)/dx - q_1[0]*a[idx    ].y*psi_1[idx    ].x) ; 
-        kinetic_term_y[3][0] = (+(psi_1[idx + N].y - psi_1[idx].y)/dx - q_1[0]*a[idx + N].y*psi_1[idx + N].x) ;
 
-        kinetic_term_y[0][1] = (-(psi_1_d[idx + N].x - psi_1_d[idx].x)/dx - q_1[0]*a[idx    ].y*psi_1_d[idx    ].y - q_1[0]*a_d[idx    ].y*psi_1[idx    ].y) ;
-        kinetic_term_y[1][1] = (-(psi_1_d[idx + N].x - psi_1_d[idx].x)/dx - q_1[0]*a[idx + N].y*psi_1_d[idx + N].y - q_1[0]*a_d[idx + N].y*psi_1[idx + N].y) ;
-        kinetic_term_y[2][1] = (+(psi_1_d[idx + N].y - psi_1_d[idx].y)/dx - q_1[0]*a[idx    ].y*psi_1_d[idx    ].x - q_1[0]*a_d[idx    ].y*psi_1[idx    ].x) ; 
-        kinetic_term_y[3][1] = (+(psi_1_d[idx + N].y - psi_1_d[idx].y)/dx - q_1[0]*a[idx + N].y*psi_1_d[idx + N].x - q_1[0]*a_d[idx + N].y*psi_1[idx + N].x) ;
+    if(int2bit(sc_nn_map[idx_0], 2)){
+        kinetic_term_y[0][0] = (-(psi_1[idx + Nx].x - psi_1[idx].x)/dy - q_1[0]*a[idx    ].y*psi_1[idx    ].y) ;
+        kinetic_term_y[1][0] = (-(psi_1[idx + Nx].x - psi_1[idx].x)/dy - q_1[0]*a[idx + Nx].y*psi_1[idx + Nx].y) ;
+        kinetic_term_y[2][0] = (+(psi_1[idx + Nx].y - psi_1[idx].y)/dy - q_1[0]*a[idx    ].y*psi_1[idx    ].x) ;
+        kinetic_term_y[3][0] = (+(psi_1[idx + Nx].y - psi_1[idx].y)/dy - q_1[0]*a[idx + Nx].y*psi_1[idx + Nx].x) ;
+
+        kinetic_term_y[0][1] = (-(psi_1_d[idx + Nx].x - psi_1_d[idx].x)/dy - q_1[0]*a[idx    ].y*psi_1_d[idx    ].y - q_1[0]*a_d[idx    ].y*psi_1[idx    ].y) ;
+        kinetic_term_y[1][1] = (-(psi_1_d[idx + Nx].x - psi_1_d[idx].x)/dy - q_1[0]*a[idx + Nx].y*psi_1_d[idx + Nx].y - q_1[0]*a_d[idx + Nx].y*psi_1[idx + Nx].y) ;
+        kinetic_term_y[2][1] = (+(psi_1_d[idx + Nx].y - psi_1_d[idx].y)/dy - q_1[0]*a[idx    ].y*psi_1_d[idx    ].x - q_1[0]*a_d[idx    ].y*psi_1[idx    ].x) ;
+        kinetic_term_y[3][1] = (+(psi_1_d[idx + Nx].y - psi_1_d[idx].y)/dy - q_1[0]*a[idx + Nx].y*psi_1_d[idx + Nx].x - q_1[0]*a_d[idx + Nx].y*psi_1[idx + Nx].x) ;
 
         kinetic_term_y[0][2] = -q_1[0]*a_d[idx    ].y*psi_1_d[idx    ].y;
-        kinetic_term_y[1][2] = -q_1[0]*a_d[idx + N].y*psi_1_d[idx + N].y;
-        kinetic_term_y[2][2] = -q_1[0]*a_d[idx    ].y*psi_1_d[idx    ].x; 
-        kinetic_term_y[3][2] = -q_1[0]*a_d[idx + N].y*psi_1_d[idx + N].x;
+        kinetic_term_y[1][2] = -q_1[0]*a_d[idx + Nx].y*psi_1_d[idx + Nx].y;
+        kinetic_term_y[2][2] = -q_1[0]*a_d[idx    ].y*psi_1_d[idx    ].x;
+        kinetic_term_y[3][2] = -q_1[0]*a_d[idx + Nx].y*psi_1_d[idx + Nx].x;
 
         fenergy_density[idx] += (
             + 0.5*sqr(kinetic_term_y[0][0])
             + 0.5*sqr(kinetic_term_y[1][0])
             + 0.5*sqr(kinetic_term_y[2][0])
             + 0.5*sqr(kinetic_term_y[3][0])
-            )/(2*m_yy_1[idx_0])*coeff_y*dx*dx;
+            )/(2*m_yy_1[idx_0])*coeff_y*dx*dy;
 
         poly_coeff_density[idx].x += (
             + (kinetic_term_y[0][0])*(kinetic_term_y[0][1])
             + (kinetic_term_y[1][0])*(kinetic_term_y[1][1])
             + (kinetic_term_y[2][0])*(kinetic_term_y[2][1])
             + (kinetic_term_y[3][0])*(kinetic_term_y[3][1])
-            )/(2*m_yy_1[idx_0])*coeff_y*dx*dx;
+            )/(2*m_yy_1[idx_0])*coeff_y*dx*dy;
 
         poly_coeff_density[idx].y += (
             + 0.5*sqr(kinetic_term_y[0][1]) + (kinetic_term_y[0][0])*(kinetic_term_y[0][2])
             + 0.5*sqr(kinetic_term_y[1][1]) + (kinetic_term_y[1][0])*(kinetic_term_y[1][2])
             + 0.5*sqr(kinetic_term_y[2][1]) + (kinetic_term_y[2][0])*(kinetic_term_y[2][2])
             + 0.5*sqr(kinetic_term_y[3][1]) + (kinetic_term_y[3][0])*(kinetic_term_y[3][2])
-            )/(2*m_yy_1[idx_0])*coeff_y*dx*dx;
-    
+            )/(2*m_yy_1[idx_0])*coeff_y*dx*dy;
+
         poly_coeff_density[idx].z += (
                 + (kinetic_term_y[0][1])*(kinetic_term_y[0][2])
                 + (kinetic_term_y[1][1])*(kinetic_term_y[1][2])
                 + (kinetic_term_y[2][1])*(kinetic_term_y[2][2])
                 + (kinetic_term_y[3][1])*(kinetic_term_y[3][2])
-                )/(2*m_yy_1[idx_0])*coeff_y*0.5*dx*dx;   
-        
+                )/(2*m_yy_1[idx_0])*coeff_y*0.5*dx*dy;
+
         poly_coeff_density[idx].w += (
                 + 0.5*sqr(kinetic_term_y[0][2])
                 + 0.5*sqr(kinetic_term_y[1][2])
                 + 0.5*sqr(kinetic_term_y[2][2])
                 + 0.5*sqr(kinetic_term_y[3][2])
-                )/(2*m_yy_1[idx_0])*coeff_y*dx*dx;   
+                )/(2*m_yy_1[idx_0])*coeff_y*dx*dy;
     }
 
     if (MULTICOMPONENT) {
@@ -1290,106 +1278,106 @@ void polynomialExpansion(int* comp_nn_map, int* sc_nn_map,
     if(int2bit(sc_nn_map[idx_0], 0)){
         kinetic_term_x[0][0] = (-(psi_2[idx + 1].x - psi_2[idx].x)/dx - q_2[0]*a[idx    ].x*psi_2[idx    ].y) ;
         kinetic_term_x[1][0] = (-(psi_2[idx + 1].x - psi_2[idx].x)/dx - q_2[0]*a[idx + 1].x*psi_2[idx + 1].y) ;
-        kinetic_term_x[2][0] = (+(psi_2[idx + 1].y - psi_2[idx].y)/dx - q_2[0]*a[idx    ].x*psi_2[idx    ].x) ; 
+        kinetic_term_x[2][0] = (+(psi_2[idx + 1].y - psi_2[idx].y)/dx - q_2[0]*a[idx    ].x*psi_2[idx    ].x) ;
         kinetic_term_x[3][0] = (+(psi_2[idx + 1].y - psi_2[idx].y)/dx - q_2[0]*a[idx + 1].x*psi_2[idx + 1].x) ;
 
         kinetic_term_x[0][1] = (-(psi_2_d[idx + 1].x - psi_2_d[idx].x)/dx - q_2[0]*a[idx    ].x*psi_2_d[idx    ].y + a_d[idx    ].x*psi_2[idx    ].y) ;
         kinetic_term_x[1][1] = (-(psi_2_d[idx + 1].x - psi_2_d[idx].x)/dx - q_2[0]*a[idx + 1].x*psi_2_d[idx + 1].y + a_d[idx + 1].x*psi_2[idx + 1].y) ;
-        kinetic_term_x[2][1] = (+(psi_2_d[idx + 1].y - psi_2_d[idx].y)/dx - q_2[0]*a[idx    ].x*psi_2_d[idx    ].x + a_d[idx    ].x*psi_2[idx    ].x) ; 
+        kinetic_term_x[2][1] = (+(psi_2_d[idx + 1].y - psi_2_d[idx].y)/dx - q_2[0]*a[idx    ].x*psi_2_d[idx    ].x + a_d[idx    ].x*psi_2[idx    ].x) ;
         kinetic_term_x[3][1] = (+(psi_2_d[idx + 1].y - psi_2_d[idx].y)/dx - q_2[0]*a[idx + 1].x*psi_2_d[idx + 1].x + a_d[idx + 1].x*psi_2[idx + 1].x) ;
 
         kinetic_term_x[0][2] = -q_2[0]*a_d[idx    ].x*psi_2_d[idx    ].y;
         kinetic_term_x[1][2] = -q_2[0]*a_d[idx + 1].x*psi_2_d[idx + 1].y;
-        kinetic_term_x[2][2] = -q_2[0]*a_d[idx    ].x*psi_2_d[idx    ].x; 
+        kinetic_term_x[2][2] = -q_2[0]*a_d[idx    ].x*psi_2_d[idx    ].x;
         kinetic_term_x[3][2] = -q_2[0]*a_d[idx + 1].x*psi_2_d[idx + 1].x;
-        
+
         fenergy_density[idx] += (
             + 0.5*sqr(kinetic_term_x[0][0])
             + 0.5*sqr(kinetic_term_x[1][0])
             + 0.5*sqr(kinetic_term_x[2][0])
             + 0.5*sqr(kinetic_term_x[3][0])
-            )/(2*m_xx_2[idx_0])*coeff_x*dx*dx;
+            )/(2*m_xx_2[idx_0])*coeff_x*dx*dy;
 
         poly_coeff_density[idx].x += (
                 + (kinetic_term_x[0][0])*(kinetic_term_x[0][1])
                 + (kinetic_term_x[1][0])*(kinetic_term_x[1][1])
                 + (kinetic_term_x[2][0])*(kinetic_term_x[2][1])
                 + (kinetic_term_x[3][0])*(kinetic_term_x[3][1])
-                )/(2*m_xx_2[idx_0])*coeff_x*dx*dx;
+                )/(2*m_xx_2[idx_0])*coeff_x*dx*dy;
 
         poly_coeff_density[idx].y += (
                 + 0.5*sqr(kinetic_term_x[0][1]) + (kinetic_term_x[0][0])*(kinetic_term_x[0][2])
                 + 0.5*sqr(kinetic_term_x[1][1]) + (kinetic_term_x[1][0])*(kinetic_term_x[1][2])
                 + 0.5*sqr(kinetic_term_x[2][1]) + (kinetic_term_x[2][0])*(kinetic_term_x[2][2])
                 + 0.5*sqr(kinetic_term_x[3][1]) + (kinetic_term_x[3][0])*(kinetic_term_x[3][2])
-                )/(2*m_xx_2[idx_0])*coeff_x*dx*dx;
-    
+                )/(2*m_xx_2[idx_0])*coeff_x*dx*dy;
+
         poly_coeff_density[idx].z += (
                 + (kinetic_term_x[0][1])*(kinetic_term_x[0][2])
                 + (kinetic_term_x[1][1])*(kinetic_term_x[1][2])
                 + (kinetic_term_x[2][1])*(kinetic_term_x[2][2])
                 + (kinetic_term_x[3][1])*(kinetic_term_x[3][2])
-                )/(2*m_xx_2[idx_0])*coeff_x*dx*dx;
+                )/(2*m_xx_2[idx_0])*coeff_x*dx*dy;
 
         poly_coeff_density[idx].w += (
                 + 0.5*sqr(kinetic_term_x[0][2])
                 + 0.5*sqr(kinetic_term_x[1][2])
                 + 0.5*sqr(kinetic_term_x[2][2])
                 + 0.5*sqr(kinetic_term_x[3][2])
-                )/(2*m_xx_2[idx_0])*coeff_x*dx*dx;                
+                )/(2*m_xx_2[idx_0])*coeff_x*dx*dy;
     }
 
-        
-    if(int2bit(sc_nn_map[idx_0], 2)){
-        kinetic_term_y[0][0] = (-(psi_2[idx + N].x - psi_2[idx].x)/dx - q_2[0]*a[idx    ].y*psi_2[idx    ].y) ;
-        kinetic_term_y[1][0] = (-(psi_2[idx + N].x - psi_2[idx].x)/dx - q_2[0]*a[idx + N].y*psi_2[idx + N].y) ;
-        kinetic_term_y[2][0] = (+(psi_2[idx + N].y - psi_2[idx].y)/dx - q_2[0]*a[idx    ].y*psi_2[idx    ].x) ; 
-        kinetic_term_y[3][0] = (+(psi_2[idx + N].y - psi_2[idx].y)/dx - q_2[0]*a[idx + N].y*psi_2[idx + N].x) ;
 
-        kinetic_term_y[0][1] = (-(psi_2_d[idx + N].x - psi_2_d[idx].x)/dx - q_2[0]*a[idx    ].y*psi_2_d[idx    ].y - q_2[0]*a_d[idx    ].y*psi_2[idx    ].y) ;
-        kinetic_term_y[1][1] = (-(psi_2_d[idx + N].x - psi_2_d[idx].x)/dx - q_2[0]*a[idx + N].y*psi_2_d[idx + N].y - q_2[0]*a_d[idx + N].y*psi_2[idx + N].y) ;
-        kinetic_term_y[2][1] = (+(psi_2_d[idx + N].y - psi_2_d[idx].y)/dx - q_2[0]*a[idx    ].y*psi_2_d[idx    ].x - q_2[0]*a_d[idx    ].y*psi_2[idx    ].x) ; 
-        kinetic_term_y[3][1] = (+(psi_2_d[idx + N].y - psi_2_d[idx].y)/dx - q_2[0]*a[idx + N].y*psi_2_d[idx + N].x - q_2[0]*a_d[idx + N].y*psi_2[idx + N].x) ;
+    if(int2bit(sc_nn_map[idx_0], 2)){
+        kinetic_term_y[0][0] = (-(psi_2[idx + Nx].x - psi_2[idx].x)/dy - q_2[0]*a[idx    ].y*psi_2[idx    ].y) ;
+        kinetic_term_y[1][0] = (-(psi_2[idx + Nx].x - psi_2[idx].x)/dy - q_2[0]*a[idx + Nx].y*psi_2[idx + Nx].y) ;
+        kinetic_term_y[2][0] = (+(psi_2[idx + Nx].y - psi_2[idx].y)/dy - q_2[0]*a[idx    ].y*psi_2[idx    ].x) ;
+        kinetic_term_y[3][0] = (+(psi_2[idx + Nx].y - psi_2[idx].y)/dy - q_2[0]*a[idx + Nx].y*psi_2[idx + Nx].x) ;
+
+        kinetic_term_y[0][1] = (-(psi_2_d[idx + Nx].x - psi_2_d[idx].x)/dy - q_2[0]*a[idx    ].y*psi_2_d[idx    ].y - q_2[0]*a_d[idx    ].y*psi_2[idx    ].y) ;
+        kinetic_term_y[1][1] = (-(psi_2_d[idx + Nx].x - psi_2_d[idx].x)/dy - q_2[0]*a[idx + Nx].y*psi_2_d[idx + Nx].y - q_2[0]*a_d[idx + Nx].y*psi_2[idx + Nx].y) ;
+        kinetic_term_y[2][1] = (+(psi_2_d[idx + Nx].y - psi_2_d[idx].y)/dy - q_2[0]*a[idx    ].y*psi_2_d[idx    ].x - q_2[0]*a_d[idx    ].y*psi_2[idx    ].x) ;
+        kinetic_term_y[3][1] = (+(psi_2_d[idx + Nx].y - psi_2_d[idx].y)/dy - q_2[0]*a[idx + Nx].y*psi_2_d[idx + Nx].x - q_2[0]*a_d[idx + Nx].y*psi_2[idx + Nx].x) ;
 
         kinetic_term_y[0][2] = -q_2[0]*a_d[idx    ].y*psi_2_d[idx    ].y;
-        kinetic_term_y[1][2] = -q_2[0]*a_d[idx + N].y*psi_2_d[idx + N].y;
-        kinetic_term_y[2][2] = -q_2[0]*a_d[idx    ].y*psi_2_d[idx    ].x; 
-        kinetic_term_y[3][2] = -q_2[0]*a_d[idx + N].y*psi_2_d[idx + N].x;
+        kinetic_term_y[1][2] = -q_2[0]*a_d[idx + Nx].y*psi_2_d[idx + Nx].y;
+        kinetic_term_y[2][2] = -q_2[0]*a_d[idx    ].y*psi_2_d[idx    ].x;
+        kinetic_term_y[3][2] = -q_2[0]*a_d[idx + Nx].y*psi_2_d[idx + Nx].x;
 
         fenergy_density[idx] += (
             + 0.5*sqr(kinetic_term_y[0][0])
             + 0.5*sqr(kinetic_term_y[1][0])
             + 0.5*sqr(kinetic_term_y[2][0])
             + 0.5*sqr(kinetic_term_y[3][0])
-            )/(2*m_yy_2[idx_0])*coeff_y*dx*dx;
+            )/(2*m_yy_2[idx_0])*coeff_y*dx*dy;
 
         poly_coeff_density[idx].x += (
             + (kinetic_term_y[0][0])*(kinetic_term_y[0][1])
             + (kinetic_term_y[1][0])*(kinetic_term_y[1][1])
             + (kinetic_term_y[2][0])*(kinetic_term_y[2][1])
             + (kinetic_term_y[3][0])*(kinetic_term_y[3][1])
-            )/(2*m_yy_2[idx_0])*coeff_y*dx*dx;
+            )/(2*m_yy_2[idx_0])*coeff_y*dx*dy;
 
         poly_coeff_density[idx].y += (
             + 0.5*sqr(kinetic_term_y[0][1]) + (kinetic_term_y[0][0])*(kinetic_term_y[0][2])
             + 0.5*sqr(kinetic_term_y[1][1]) + (kinetic_term_y[1][0])*(kinetic_term_y[1][2])
             + 0.5*sqr(kinetic_term_y[2][1]) + (kinetic_term_y[2][0])*(kinetic_term_y[2][2])
             + 0.5*sqr(kinetic_term_y[3][1]) + (kinetic_term_y[3][0])*(kinetic_term_y[3][2])
-            )/(2*m_yy_2[idx_0])*coeff_y*dx*dx;
-    
+            )/(2*m_yy_2[idx_0])*coeff_y*dx*dy;
+
         poly_coeff_density[idx].z += (
                 + (kinetic_term_y[0][1])*(kinetic_term_y[0][2])
                 + (kinetic_term_y[1][1])*(kinetic_term_y[1][2])
                 + (kinetic_term_y[2][1])*(kinetic_term_y[2][2])
                 + (kinetic_term_y[3][1])*(kinetic_term_y[3][2])
-                )/(2*m_yy_2[idx_0])*coeff_y*0.5*dx*dx;   
-        
+                )/(2*m_yy_2[idx_0])*coeff_y*0.5*dx*dy;
+
         poly_coeff_density[idx].w += (
                 + 0.5*sqr(kinetic_term_y[0][2])
                 + 0.5*sqr(kinetic_term_y[1][2])
                 + 0.5*sqr(kinetic_term_y[2][2])
                 + 0.5*sqr(kinetic_term_y[3][2])
-                )/(2*m_yy_2[idx_0])*coeff_y*dx*dx;   
+                )/(2*m_yy_2[idx_0])*coeff_y*dx*dy;
     }
 
     }
@@ -1401,28 +1389,28 @@ void updateFields(real2 *a, real2 *psi_1, real2 *psi_2,
                   real2 *a_d, real2 *psi_1_d, real2 *psi_2_d,
                   real *alpha, int F, bool fixed_endpoints){
 
-    // Update all the field moving in the computed direction with computed step 
+    // Update all the field moving in the computed direction with computed step
 
     int idx =  blockDim.x*blockIdx.x + threadIdx.x;
-    
-    if(idx >= N*N ||
+
+    if(idx >= Nxy ||
        (fixed_endpoints && (blockIdx.y == 0 || blockIdx.y == F - 1))){
         return;
     }
 
-    idx += N*N*blockIdx.y;
+    idx += Nxy*blockIdx.y;
 
     a[idx].x = a[idx].x + alpha[blockIdx.y] * a_d[idx].x;
     a[idx].y = a[idx].y + alpha[blockIdx.y] * a_d[idx].y;
     psi_1[idx].x = psi_1[idx].x + alpha[blockIdx.y] * psi_1_d[idx].x;
     psi_1[idx].y = psi_1[idx].y + alpha[blockIdx.y] * psi_1_d[idx].y;
-    
+
     if (MULTICOMPONENT) {
     psi_2[idx].x = psi_2[idx].x + alpha[blockIdx.y] * psi_2_d[idx].x;
     psi_2[idx].y = psi_2[idx].y + alpha[blockIdx.y] * psi_2_d[idx].y;
     }
 }
- 
+
 __global__
 void lineSearch(real* fenergy, real4* poly_coeff, real *alpha){
 
@@ -1431,25 +1419,25 @@ void lineSearch(real* fenergy, real4* poly_coeff, real *alpha){
     int idx = blockIdx.y;
 
     #ifndef ALPHA
-    
+
     real A = fenergy[idx];
     real B = poly_coeff[idx].x;
     real C = poly_coeff[idx].y;
     real D = poly_coeff[idx].z;
     real E = poly_coeff[idx].w;
-    
+
     // Iterative search of optimal step length
     // We compute free energy along the chosen direction as a function of the step length until we get to the minimum
-    
+
     // Start with a very small alpha
     real x = 1e-10;
-    // Every iteration multiply it by 
+    // Every iteration multiply it by
     const real multiplier = 1.025f;
     // Maximum numer of try
-    const int max_iter = 2000; 
+    const int max_iter = 2000;
 
     real f_old = E*pow(x, 4) + D*x*x*x + C*x*x + B*x + A;
-    real f_new = 0; 
+    real f_new = 0;
 
     // Update alpha until f(alpha) is decreasing
     for(int p = 0; p < max_iter; p++){
@@ -1461,10 +1449,10 @@ void lineSearch(real* fenergy, real4* poly_coeff, real *alpha){
             f_old = f_new;
     }
 
-    alpha[idx] = x/multiplier; 
+    alpha[idx] = x/multiplier;
 
     #else
-    
+
     alpha[idx] = ALPHA;
 
     #endif
@@ -1474,7 +1462,7 @@ void lineSearch(real* fenergy, real4* poly_coeff, real *alpha){
 
 __global__
 void setCountersToZero(real *g_norm2, real *g_delta_g, real *fenergy, real4 *poly_coeff){
-    
+
     int n = blockIdx.y;
 
     g_norm2[n] = 0;
@@ -1493,7 +1481,7 @@ void nlcgSteps(
                 real *dev_a_1, real *dev_b_1, real *dev_m_xx_1, real *dev_m_yy_1,
                 real *dev_a_2, real *dev_b_2, real *dev_m_xx_2, real *dev_m_yy_2,
                 real *dev_h, real *dev_q_1, real *dev_q_2, real *dev_eta, real *dev_gamma, real *dev_delta,
-                real2 *dev_a, real2 *dev_psi_1, real2 *dev_psi_2, 
+                real2 *dev_a, real2 *dev_psi_1, real2 *dev_psi_2,
                 real2 *&dev_a_g, real2 *&dev_psi_1_g, real2 *&dev_psi_2_g,
                 real2 *&dev_a_g_old, real2 *&dev_psi_1_g_old, real2 *&dev_psi_2_g_old,
                 real2 *dev_a_d, real2 *dev_psi_1_d, real2 *dev_psi_2_d,
@@ -1513,53 +1501,53 @@ void nlcgSteps(
         real* temp = g_norm2_old;
         g_norm2_old = g_norm2;
         g_norm2 = temp;
-        
+
         real2* temp_g = dev_a_g_old;
         dev_a_g_old = dev_a_g;
         dev_a_g = temp_g;
 
         temp_g = dev_psi_1_g_old;
         dev_psi_1_g_old = dev_psi_1_g;
-        dev_psi_1_g = temp_g;        
-            
+        dev_psi_1_g = temp_g;
+
         temp_g = dev_psi_2_g_old;
         dev_psi_2_g_old = dev_psi_2_g;
-        dev_psi_2_g = temp_g;        
+        dev_psi_2_g = temp_g;
 
-        // Set counters to zero 
+        // Set counters to zero
         setCountersToZero<<< dim3(1, F), dim3(1, 1) >>>(g_norm2, g_delta_g, fenergy, poly_coeff);
         MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
-        
-        // Compute Free Energy 
-        // computeFreeEnergy(F, dev_comp_nn_map, dev_sc_nn_map, 
-        //     dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1, 
-        //     dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2, 
+
+        // Compute Free Energy
+        // computeFreeEnergy(F, dev_comp_nn_map, dev_sc_nn_map,
+        //     dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1,
+        //     dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2,
         //     dev_h, dev_q_1, dev_q_2, dev_eta, dev_gamma,
         //     dev_a, dev_psi_1, dev_psi_2,
         //     fenergy);
 
-        //     printf("System |  Free Energy   | \n");        
+        //     printf("System |  Free Energy   | \n");
         //     printf("------------------------- \n");
-        //     for(int n = 0; n<F; n++) 
+        //     for(int n = 0; n<F; n++)
         //         printf("   %3.3d | %.8e | \n", n, fenergy[n]);
         // setCountersToZero<<< dim3(1, F), dim3(1, 1) >>>(g_norm2, g_delta_g, fenergy, poly_coeff);
         // MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
         // Compute gradient
         if(! maxwell_solver )
-            gradientPsi <<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_comp_nn_map, dev_sc_nn_map, 
-                                                                  dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1, 
-                                                                  dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2, 
+            gradientPsi <<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_comp_nn_map, dev_sc_nn_map,
+                                                                  dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1,
+                                                                  dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2,
                                                                   dev_h, dev_q_1, dev_q_2, dev_eta, dev_gamma, dev_delta,
                                                                   dev_a, dev_psi_1, dev_psi_2,
                                                                   dev_a_g, dev_psi_1_g, dev_psi_2_g);
-                    
-    
+
+
         if (!THIN_FILM) {
-        gradientA <<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_comp_nn_map, dev_sc_nn_map, 
-                                                            dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1, 
-                                                            dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2, 
+        gradientA <<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_comp_nn_map, dev_sc_nn_map,
+                                                            dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1,
+                                                            dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2,
                                                             dev_h, dev_q_1, dev_q_2, dev_eta, dev_gamma, dev_delta,
                                                             dev_a, dev_psi_1, dev_psi_2,
                                                             dev_a_g, dev_psi_1_g, dev_psi_2_g);
@@ -1569,44 +1557,44 @@ void nlcgSteps(
 
         // Compute gradient norm
         // sumGradientAtomic<<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_a_g, dev_psi_g, dev_a_g_old, dev_psi_g_old, g_norm2, g_delta_g);
-        gradientDensity<<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_a_g, dev_psi_1_g, dev_psi_2_g, 
-                                                                 dev_a_g_old, dev_psi_1_g_old, dev_psi_2_g_old, 
+        gradientDensity<<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_a_g, dev_psi_1_g, dev_psi_2_g,
+                                                                 dev_a_g_old, dev_psi_1_g_old, dev_psi_2_g_old,
                                                                  dev_g_norm2_density, dev_g_delta_g_density);
         MEPGL_GPU_CHECK(cudaDeviceSynchronize());
-        parallel_sum::sumArrayF(dev_g_norm2_density, g_norm2, F, N*N);
-        parallel_sum::sumArrayF(dev_g_delta_g_density, g_delta_g, F, N*N);
+        parallel_sum::sumArrayF(dev_g_norm2_density, g_norm2, F, Nxy);
+        parallel_sum::sumArrayF(dev_g_delta_g_density, g_delta_g, F, Nxy);
         MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
         // Compute direction
-        computeStepDirection<<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_a, dev_psi_1, dev_psi_2, 
-                                                                      dev_a_g, dev_psi_1_g, dev_psi_2_g, 
-                                                                      dev_a_d, dev_psi_1_d, dev_psi_2_d, 
+        computeStepDirection<<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_a, dev_psi_1, dev_psi_2,
+                                                                      dev_a_g, dev_psi_1_g, dev_psi_2_g,
+                                                                      dev_a_d, dev_psi_1_d, dev_psi_2_d,
                                                                       g_norm2, g_norm2_old, g_delta_g, nlcg);
         MEPGL_GPU_CHECK(cudaDeviceSynchronize());
 
         // Polynomial expansion
         polynomialExpansion<<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>(dev_comp_nn_map, dev_sc_nn_map,
-                                                                     dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1, 
-                                                                     dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2, 
+                                                                     dev_a_1, dev_b_1, dev_m_xx_1, dev_m_yy_1,
+                                                                     dev_a_2, dev_b_2, dev_m_xx_2, dev_m_yy_2,
                                                                      dev_h, dev_q_1, dev_q_2, dev_eta, dev_gamma, dev_delta,
                                                                      dev_a, dev_psi_1, dev_psi_2,
                                                                      dev_a_d, dev_psi_1_d, dev_psi_2_d,
                                                                      dev_fenergy_density, dev_poly_coeff_density);
         MEPGL_GPU_CHECK(cudaDeviceSynchronize());
-        parallel_sum::sumArrayF(dev_fenergy_density, fenergy, F, N*N);
-        parallel_sum::sumArrayF4(dev_poly_coeff_density, poly_coeff, F, N*N);
+        parallel_sum::sumArrayF(dev_fenergy_density, fenergy, F, Nxy);
+        parallel_sum::sumArrayF4(dev_poly_coeff_density, poly_coeff, F, Nxy);
         MEPGL_GPU_CHECK(cudaDeviceSynchronize());
-        // printf("System |  Free Energy   | \n");        
+        // printf("System |  Free Energy   | \n");
         // printf("------------------------- \n");
-        // for(int n = 0; n<F; n++) 
+        // for(int n = 0; n<F; n++)
         //     printf("   %3.3d | %.8e | \n", n, fenergy[n]);
 
         // Linesearch
         lineSearch<<< dim3(1, F), dim3(1, 1) >>>(fenergy, poly_coeff, alpha);
         MEPGL_GPU_CHECK(cudaDeviceSynchronize());
-        
+
         // Update step
-        updateFields <<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>( dev_a, dev_psi_1, dev_psi_2, 
+        updateFields <<< dim3(gridSizeX, F), dim3(blockSizeX, 1) >>>( dev_a, dev_psi_1, dev_psi_2,
                                                                 dev_a_d, dev_psi_1_d, dev_psi_2_d,
                                                                 alpha, F, fixed_endpoints);
         MEPGL_GPU_CHECK(cudaDeviceSynchronize());

@@ -11,10 +11,10 @@ def compute_winding(u, v):
     phase = np.angle(np.asarray(u) + 1j * np.asarray(v))
     boundary = np.concatenate(
         (
-            phase[:, :, 0],
-            phase[:, -1, 1:],
-            phase[:, -2::-1, -1],
-            phase[:, 0, -2:0:-1],
+            phase[:, 0, :],
+            phase[:, 1:, -1],
+            phase[:, -1, -2::-1],
+            phase[:, -2:0:-1, 0],
         ),
         axis=1,
     )

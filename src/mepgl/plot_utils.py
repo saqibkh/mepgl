@@ -544,19 +544,18 @@ def plot_single_component_frame(n, x, y, fenergy, s, psi_abs_1, b):
 
 def complex_plot(x, y, psi_abs, psi_theta):
 
-    N = psi_abs.shape[0]
-    M = psi_abs.shape[1]
-    hsb = np.zeros((N, M, 3))
+    Ny, Nx = psi_abs.shape
+    hsb = np.zeros((Ny, Nx, 3))
 
-    hsb[:, :, 0] = (psi_theta.T / 3.14 + 1) / 2.0
-    hsb[:, :, 1] = (1.03 ** 6 - psi_abs.T ** 6) ** (1.0 / 6.0)
-    hsb[:, :, 2] = psi_abs.T
+    hsb[:, :, 0] = (psi_theta / 3.14 + 1) / 2.0
+    hsb[:, :, 1] = (1.03 ** 6 - psi_abs ** 6) ** (1.0 / 6.0)
+    hsb[:, :, 2] = psi_abs
 
     rgb = colors.hsv_to_rgb(hsb.clip(0, 1))
 
-    rgba = np.ones((N, M, 4))
+    rgba = np.ones((Ny, Nx, 4))
     rgba[:, :, 0:3] = rgb
-    nan_mask = np.nan_to_num(psi_abs.T * 0 + 1)
+    nan_mask = np.nan_to_num(psi_abs * 0 + 1)
     rgba[:, :, 3] = nan_mask
 
     fig, ax = plt.subplots(dpi=300)
@@ -651,7 +650,7 @@ def magnetic_field_plot_3D(x, y, b, b_max, b_min):
 
 def current_plot(x, y, j_x, j_y, scale=None, borders=None):
 
-    nx, ny = x.shape
+    ny, nx = x.shape
 
     delta = max(1, int(nx / 50))
 
@@ -746,16 +745,16 @@ def pseudospin_plot_3D(x, y, psi_abs_1, psi_abs_2, theta_12):
     fig = plt.figure()
     ax: Axes3D = fig.add_subplot(111, projection="3d")
 
-    nx, ny = x.shape
+    ny, nx = x.shape
 
-    delta = max(1, int(nx / 16))
+    delta = max(1, int(min(nx, ny) / 16))
 
-    X = x[nx // 2 :: delta, ny // 4 : -ny // 4 : delta]
-    Y = y[nx // 2 :: delta, ny // 4 : -ny // 4 : delta]
+    X = x[ny // 2 :: delta, nx // 4 : -nx // 4 : delta]
+    Y = y[ny // 2 :: delta, nx // 4 : -nx // 4 : delta]
 
-    U = uniform_filter(Sx, delta)[nx // 2 :: delta, ny // 4 : -ny // 4 : delta]
-    V = uniform_filter(Sy, delta)[nx // 2 :: delta, ny // 4 : -ny // 4 : delta]
-    W = uniform_filter(Sz, delta)[nx // 2 :: delta, ny // 4 : -ny // 4 : delta]
+    U = uniform_filter(Sx, delta)[ny // 2 :: delta, nx // 4 : -nx // 4 : delta]
+    V = uniform_filter(Sy, delta)[ny // 2 :: delta, nx // 4 : -nx // 4 : delta]
+    W = uniform_filter(Sz, delta)[ny // 2 :: delta, nx // 4 : -nx // 4 : delta]
 
     ax.quiver(X, Y, 0, U, V, W)
     ax.set_zlim([-2, 2])
@@ -850,13 +849,13 @@ def magnetic_field_animation(F, x, y, b, borders=None):
 
 def complex_field_animation(F, x, y, psi_abs, psi_theta, borders=None):
 
-    N = psi_abs.shape[1]
-    M = psi_abs.shape[2]
-    hsb = np.zeros((F, N, M, 3))
+    Ny = psi_abs.shape[1]
+    Nx = psi_abs.shape[2]
+    hsb = np.zeros((F, Ny, Nx, 3))
 
-    hsb[:, :, :, 0] = (psi_theta.transpose((0, 2, 1)) / 3.14 + 1) / 2.0
-    hsb[:, :, :, 1] = (1.02 ** 6 - psi_abs.transpose((0, 2, 1)) ** 6) ** (1.0 / 6.0)
-    hsb[:, :, :, 2] = psi_abs.transpose((0, 2, 1))
+    hsb[:, :, :, 0] = (psi_theta / 3.14 + 1) / 2.0
+    hsb[:, :, :, 1] = (1.02 ** 6 - psi_abs ** 6) ** (1.0 / 6.0)
+    hsb[:, :, :, 2] = psi_abs
 
     rgb = colors.hsv_to_rgb(hsb.clip(0, 1))
 

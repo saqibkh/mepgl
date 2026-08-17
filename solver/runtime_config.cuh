@@ -3,14 +3,17 @@
 
 #include "real.cuh"
 
-// Host-side copies used for allocation and launch geometry.
-extern int mepgl_runtime_N;
-extern real mepgl_runtime_dx;
-extern bool mepgl_runtime_multicomponent;
-extern bool mepgl_runtime_thin_film;
+struct RuntimeConfig {
+    int nx;
+    int ny;
+    real dx;
+    real dy;
+    bool multicomponent;
+    bool thin_film;
+};
 
-// Set the host values and copy the kernel values to CUDA constant memory.
-void configureRuntime(int N, real dx, bool multicomponent, bool thin_film);
+extern RuntimeConfig mepgl_runtime_config;
+void configureRuntime(const RuntimeConfig &config);
 
 inline int runtimeBlockSize()
 {
@@ -19,23 +22,23 @@ inline int runtimeBlockSize()
 
 inline int runtimeGridSize()
 {
-    return (mepgl_runtime_N * mepgl_runtime_N) / runtimeBlockSize() + 1;
+    return (mepgl_runtime_config.nx * mepgl_runtime_config.ny
+            + runtimeBlockSize() - 1) / runtimeBlockSize();
 }
 
-// Kernel code reads the values from constant memory. Host code uses ordinary
-// globals. Keeping the established names limits this refactor to configuration
-// plumbing and leaves the numerical expressions unchanged.
 #if defined(__CUDA_ARCH__) && defined(MEPGL_DEVICE_RUNTIME_CONFIG)
-#define N mepgl_device_N
-#define dx mepgl_device_dx
-#define MULTICOMPONENT mepgl_device_multicomponent
-#define THIN_FILM mepgl_device_thin_film
+#define MEPGL_CONFIG mepgl_device_runtime_config
 #else
-#define N mepgl_runtime_N
-#define dx mepgl_runtime_dx
-#define MULTICOMPONENT mepgl_runtime_multicomponent
-#define THIN_FILM mepgl_runtime_thin_film
+#define MEPGL_CONFIG mepgl_runtime_config
 #endif
+
+#define Nx (MEPGL_CONFIG.nx)
+#define Ny (MEPGL_CONFIG.ny)
+#define Nxy (MEPGL_CONFIG.nx * MEPGL_CONFIG.ny)
+#define dx (MEPGL_CONFIG.dx)
+#define dy (MEPGL_CONFIG.dy)
+#define MULTICOMPONENT (MEPGL_CONFIG.multicomponent)
+#define THIN_FILM (MEPGL_CONFIG.thin_film)
 
 #define blockSizeX runtimeBlockSize()
 #define gridSizeX runtimeGridSize()

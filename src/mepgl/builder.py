@@ -31,7 +31,10 @@ class StringBuilder:
         # Coordinate axes
         self.x_ax = np.linspace(self.x_lim[0], self.x_lim[1], self.Nx)
         self.y_ax = np.linspace(self.y_lim[0], self.y_lim[1], self.Ny)
-        self.x, self.y = np.meshgrid(self.x_ax, self.y_ax, indexing="ij")
+        # Spatial arrays follow the conventional NumPy image layout: y is the
+        # leading axis and x is the contiguous trailing axis.  The same rule
+        # extends naturally to three dimensions as (Nz, Ny, Nx).
+        self.x, self.y = np.meshgrid(self.x_ax, self.y_ax, indexing="xy")
 
         # Domain definitions
         self.comp_domain_shape_fun = np.vectorize(
@@ -92,14 +95,14 @@ class StringBuilder:
         Return the matrices of the computational and superconductive domains.
         
         Returns:
-            comp_domain (ndarray) : computational domain (Nx, NY) 
-            sc_domain (ndarray)   : superconductor domain (Nx, NY)
+            comp_domain (ndarray) : computational domain (Ny, Nx)
+            sc_domain (ndarray)   : superconductor domain (Ny, Nx)
         """
 
-        comp_domain = np.zeros((self.Nx, self.Ny), dtype=np.intc)
+        comp_domain = np.zeros((self.Ny, self.Nx), dtype=np.intc)
         comp_domain[self.comp_domain_shape_fun(self.x, self.y)] = 1
 
-        sc_domain = np.zeros((self.Nx, self.Ny), dtype=np.intc)
+        sc_domain = np.zeros((self.Ny, self.Nx), dtype=np.intc)
         sc_domain[self.sc_domain_shape_fun(self.x, self.y)] = 1
 
         return comp_domain, sc_domain
@@ -114,12 +117,12 @@ class StringBuilder:
             noise (float, optional): Random noise added to the initial guess. Defaults to zero.
 
         Returns:
-            u_1 (ndarray) : real part of psi_1 field (F, Nx, Ny)     
-            v_1 (ndarray) : imag part of psi_1 field (F, Nx, Ny)
-            u_2 (ndarray) : real part of psi_2 field (F, Nx, Ny)
-            v_2 (ndarray) : imag part of psi_2 field (F, Nx, Ny) 
+            u_1 (ndarray) : real part of psi_1 field (F, Ny, Nx)
+            v_1 (ndarray) : imag part of psi_1 field (F, Ny, Nx)
+            u_2 (ndarray) : real part of psi_2 field (F, Ny, Nx)
+            v_2 (ndarray) : imag part of psi_2 field (F, Ny, Nx)
         """
-        sc_domain = np.zeros((self.Nx, self.Ny), dtype=np.intc)
+        sc_domain = np.zeros((self.Ny, self.Nx), dtype=np.intc)
         sc_domain[self.sc_domain_shape_fun(self.x, self.y)] = 1
 
         #x = np.repeat(self.x[np.newaxis, :, :], self.F, axis=0)
@@ -128,11 +131,11 @@ class StringBuilder:
         x = self.x
         y = self.y
 
-        u_1 = np.ones((self.F, self.Nx, self.Ny))
-        v_1 = np.ones((self.F, self.Nx, self.Ny))
+        u_1 = np.ones((self.F, self.Ny, self.Nx))
+        v_1 = np.ones((self.F, self.Ny, self.Nx))
 
-        u_2 = np.ones((self.F, self.Nx, self.Ny))
-        v_2 = np.ones((self.F, self.Nx, self.Ny))
+        u_2 = np.ones((self.F, self.Ny, self.Nx))
+        v_2 = np.ones((self.F, self.Ny, self.Nx))
 
         for N in range(self.F):
         
@@ -151,11 +154,11 @@ class StringBuilder:
                     )
 
             u_1[N] = (
-                psi_abs * np.cos(psi_theta) + noise * np.random.randn(self.Nx, self.Ny)
+                psi_abs * np.cos(psi_theta) + noise * np.random.randn(self.Ny, self.Nx)
             ) * sc_domain
 
             v_1[N] = (
-                psi_abs * np.sin(psi_theta) + noise * np.random.randn(self.Nx, self.Ny)
+                psi_abs * np.sin(psi_theta) + noise * np.random.randn(self.Ny, self.Nx)
             ) * sc_domain
 
                 # Second component
@@ -178,12 +181,12 @@ class StringBuilder:
                 
                 u_2[N] = (
                     psi_abs * np.cos(psi_theta)
-                    + noise * np.random.randn(self.Nx, self.Ny)
+                    + noise * np.random.randn(self.Ny, self.Nx)
                 ) * sc_domain
 
                 v_2[N] = (
                     psi_abs * np.sin(psi_theta)
-                    + noise * np.random.randn(self.Nx, self.Ny)
+                    + noise * np.random.randn(self.Ny, self.Nx)
                 ) * sc_domain
 
         return u_1, v_1, u_2, v_2
@@ -193,16 +196,16 @@ class StringBuilder:
         Generates the vector potential field.
         
         Returns:
-            a_x (ndarray) : x component of vetor potential (Nx, NY) 
-            a_y (ndarray) : y component of vetor potential  (Nx, NY)  
+            a_x (ndarray) : x component of vector potential (F, Ny, Nx)
+            a_y (ndarray) : y component of vector potential (F, Ny, Nx)
             gauge (str)   : gauge choice, can be "Landau_x", "Landau_y", "symmetric" 
         """
 
-        comp_domain = np.zeros((self.Nx, self.Ny), dtype=np.intc)
+        comp_domain = np.zeros((self.Ny, self.Nx), dtype=np.intc)
         comp_domain[self.comp_domain_shape_fun(self.x, self.y)] = 1
 
-        a_x = np.zeros((self.F, self.Nx, self.Ny))
-        a_y = np.zeros((self.F, self.Nx, self.Ny))
+        a_x = np.zeros((self.F, self.Ny, self.Nx))
+        a_y = np.zeros((self.F, self.Ny, self.Nx))
 
         for N in range(self.F):
             if gauge == "Landau_x":

@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,106 @@ import numpy as np
 
 class SolverCompatibilityError(RuntimeError):
     """Raised when the selected native solver does not match the frontend."""
+
+
+@dataclass(frozen=True)
+class GridGeometry:
+    """Geometry of a canonical ``(Ny, Nx)`` Cartesian mesh."""
+
+    Nx: int
+    Ny: int
+    dx: float
+    dy: float
+    legacy_orientation: bool = False
+
+
+def _grid_geometry(x, y):
+    """Validate a Cartesian mesh and identify its spatial-axis ordering."""
+    x = np.asarray(x)
+    y = np.asarray(y)
+    if x.ndim != 2 or y.ndim != 2 or x.shape != y.shape:
+        raise ValueError("x and y must be two-dimensional arrays with equal shapes")
+    if min(x.shape) < 2:
+        raise ValueError("each grid direction must contain at least two points")
+
+    canonical = np.allclose(x, x[:1, :]) and np.allclose(y, y[:, :1])
+    legacy = np.allclose(x, x[:, :1]) and np.allclose(y, y[:1, :])
+    if canonical == legacy:
+        raise ValueError(
+            "x and y must define a non-degenerate Cartesian mesh in either "
+            "(Ny, Nx) or legacy (Nx, Ny) orientation"
+        )
+
+    if legacy:
+        x = x.T
+        y = y.T
+
+    x_axis = x[0, :]
+    y_axis = y[:, 0]
+    dx_values = np.diff(x_axis)
+    dy_values = np.diff(y_axis)
+    if not np.allclose(dx_values, dx_values[0]) or not np.allclose(
+        dy_values, dy_values[0]
+    ):
+        raise ValueError("MEPGL requires a uniformly spaced Cartesian mesh")
+    if dx_values[0] <= 0 or dy_values[0] <= 0:
+        raise ValueError("x and y coordinates must increase along their axes")
+
+    Ny, Nx = x.shape
+    return GridGeometry(
+        Nx=Nx,
+        Ny=Ny,
+        dx=float(dx_values[0]),
+        dy=float(dy_values[0]),
+        legacy_orientation=legacy,
+    )
+
+
+def normalize_input_grid(input_dir, *, multicomponent):
+    """Validate solver inputs and normalize legacy arrays to ``(Ny, Nx)``."""
+    input_dir = Path(input_dir)
+    x_path = input_dir / "x.npy"
+    y_path = input_dir / "y.npy"
+    x = np.load(x_path)
+    y = np.load(y_path)
+    grid = _grid_geometry(x, y)
+    expected_shape = x.shape
+
+    scalar_names = (
+        "comp_domain",
+        "sc_domain",
+        "a_1",
+        "b_1",
+        "m_xx_1",
+        "m_yy_1",
+        "a_2",
+        "b_2",
+        "m_xx_2",
+        "m_yy_2",
+        "h",
+    )
+    frame_names = ["ax", "ay", "u_1", "v_1"]
+    if multicomponent:
+        frame_names.extend(("u_2", "v_2"))
+
+    paths = [x_path, y_path]
+    paths.extend(input_dir / f"{name}.npy" for name in scalar_names)
+    for frame_dir in sorted(
+        (path for path in input_dir.iterdir() if path.is_dir() and path.name.isdigit()),
+        key=lambda path: int(path.name),
+    ):
+        paths.extend(frame_dir / f"{name}.npy" for name in frame_names)
+
+    for path in paths:
+        array = np.load(path)
+        if array.shape != expected_shape:
+            raise ValueError(
+                f"{path} has shape {array.shape}; expected spatial shape {expected_shape}"
+            )
+        if grid.legacy_orientation:
+            np.save(path, np.ascontiguousarray(array.T))
+
+    return GridGeometry(grid.Nx, grid.Ny, grid.dx, grid.dy)
 
 
 def _installed_version():
@@ -74,7 +175,10 @@ def validate_solver_build(
         for name, value in expected.items()
         if info.get(name) != value
     ]
-    if fixed_endpoints and "fixed-endpoints" not in info.get("features", []):
+    features = info.get("features", [])
+    if "rectangular-grids" not in features:
+        mismatches.append("missing required feature 'rectangular-grids'")
+    if fixed_endpoints and "fixed-endpoints" not in features:
         mismatches.append("missing required feature 'fixed-endpoints'")
     if mismatches:
         raise SolverCompatibilityError(
@@ -87,8 +191,6 @@ def launch_simulation(
     iterations,
     modes,
     *,
-    N,
-    dx,
     relaxation_steps,
     device_number,
     multicomponent,
@@ -112,10 +214,6 @@ def launch_simulation(
 
     common_args = [
         str(solver),
-        "--N",
-        str(N),
-        "--dx",
-        str(dx),
         "--relaxation-steps",
         str(relaxation_steps),
         "--device",
@@ -250,3 +348,5 @@ def generate_init(
         if multicomponent:
             np.save(os.path.join(frame_dir, "u_2.npy"), u_2[n].astype(data_type))
             np.save(os.path.join(frame_dir, "v_2.npy"), v_2[n].astype(data_type))
+
+    normalize_input_grid(input_dir, multicomponent=multicomponent)

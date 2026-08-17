@@ -12,8 +12,8 @@ def main() -> None:
         "fenergy.npy": (3,),
         "s.npy": (3,),
         "s_jb.npy": (3,),
-        "x.npy": (17, 17),
-        "y.npy": (17, 17),
+        "x.npy": (13, 19),
+        "y.npy": (13, 19),
     }
 
     for filename, expected_shape in expected_shapes.items():
@@ -32,7 +32,7 @@ def main() -> None:
     for frame in range(3):
         for filename in ("u_1.npy", "v_1.npy", "u_2.npy", "v_2.npy"):
             values = np.load(output_dir / str(frame) / filename)
-            if values.shape != (17, 17) or not np.isfinite(values).all():
+            if values.shape != (13, 19) or not np.isfinite(values).all():
                 raise SystemExit(f"invalid field data in frame {frame}/{filename}")
 
     print("GPU smoke output is finite and has the expected shapes")

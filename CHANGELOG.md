@@ -6,6 +6,8 @@ All notable changes to MEPGL are documented in this file.
 
 ### Added
 
+- Support rectangular Cartesian grids with independent x/y dimensions and
+  spacings. Solver build metadata advertises the capability.
 - Add an optional `fixed_endpoints` simulation setting and native
   `--fixed-endpoints` flag that preserve the first and last path frames while
   relaxing the interior of the string. Solver build metadata advertises the
@@ -13,6 +15,10 @@ All notable changes to MEPGL are documented in this file.
 
 ### Changed
 
+- Standardize scalar spatial arrays as `(Ny, Nx)` and path fields as
+  `(F, Ny, Nx)`, normalize legacy input orientation at the Python boundary,
+  and derive native grid geometry directly from `x.npy` and `y.npy` instead of
+  duplicating it in launcher arguments.
 - Replace the NVIDIA CUDA Samples-derived error helper with a small,
   independently implemented wrapper around the public CUDA Runtime and
   cuSPARSE error-reporting APIs.

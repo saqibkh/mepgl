@@ -14,7 +14,12 @@ from typing import Annotated
 
 import typer
 
-from .launcher import SolverCompatibilityError, generate_init, launch_simulation
+from .launcher import (
+    SolverCompatibilityError,
+    generate_init,
+    launch_simulation,
+    normalize_input_grid,
+)
 
 app = typer.Typer(
     help="Minimum-energy paths in Ginzburg-Landau models",
@@ -25,9 +30,9 @@ app = typer.Typer(
 
 
 CONFIG_FIELDS = (
-    "F", "N", "a_1", "a_2", "ax", "ay", "b_1", "b_2", "comp_domain",
+    "F", "a_1", "a_2", "ax", "ay", "b_1", "b_2", "comp_domain",
     "default_relaxation_step_number", "delta", "dev_number",
-    "double_precision", "dx", "eta", "fixed_endpoints", "gamma", "h",
+    "double_precision", "eta", "fixed_endpoints", "gamma", "h",
     "iterations", "m_xx_1",
     "m_xx_2", "m_yy_1", "m_yy_2", "modes", "multicomponent", "q_1", "q_2",
     "sc_domain", "simulation_name", "thin_film", "u_1", "u_2", "v_1", "v_2",
@@ -180,16 +185,18 @@ def _run_workflow(
 
     print("[*] Running simulation.")
     try:
+        normalize_input_grid(
+            simulation_dir / "input_data", multicomponent=config.multicomponent
+        )
         launch_simulation(
             config.simulation_name, config.F, config.iterations, config.modes,
-            N=config.N, dx=config.dx,
             relaxation_steps=config.default_relaxation_step_number,
             device_number=config.dev_number, multicomponent=config.multicomponent,
             thin_film=config.thin_film, double_precision=config.double_precision,
             fixed_endpoints=config.fixed_endpoints,
             solver=str(solver), workdir=str(workdir),
         )
-    except SolverCompatibilityError as exc:
+    except (SolverCompatibilityError, ValueError) as exc:
         raise SystemExit(str(exc)) from exc
 
     if not no_post:

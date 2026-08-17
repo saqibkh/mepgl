@@ -16,19 +16,18 @@ default_relaxation_step_number = 1
 multicomponent = True
 thin_film = False
 
-N = 17
-L = 4.0
-x_lim = (-L / 2, L / 2)
-y_lim = (-L / 2, L / 2)
+Nx = 19
+Ny = 13
+x_lim = (-2.0, 2.0)
+y_lim = (-1.5, 1.5)
 
 builder = StringBuilder(
-    F[0], Nx=N, Ny=N, x_lim=x_lim, y_lim=y_lim, multicomponent=multicomponent
+    F[0], Nx=Nx, Ny=Ny, x_lim=x_lim, y_lim=y_lim, multicomponent=multicomponent
 )
 x, y = builder.x, builder.y
-dx = builder.x_ax[1] - builder.x_ax[0]
 comp_domain, sc_domain = builder.get_domain_matrices()
 
-ones = np.ones((N, N), dtype=float)
+ones = np.ones((Ny, Nx), dtype=float)
 a_1 = -ones.copy()
 b_1 = ones.copy()
 m_xx_1 = ones.copy()
@@ -43,7 +42,7 @@ q_2 = -1.0
 eta = 0.0
 gamma = 0.0
 delta = 0.0
-h = np.zeros((N, N), dtype=float)
+h = np.zeros((Ny, Nx), dtype=float)
 
 np.random.seed(0)
 u_1, v_1, u_2, v_2 = builder.generate_matter_fields(noise=0.01)

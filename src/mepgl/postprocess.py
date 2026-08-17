@@ -81,28 +81,30 @@ fenergy = np.load(output_dir+"fenergy.npy").astype(np.float64)
 s_gd = np.load(output_dir+"s.npy").astype(np.float64)
 s_ph = np.load(output_dir+"s_jb.npy").astype(np.float64)
 
-dx = x[1][0]-x[0][0]
-N = x.shape[0]
+dy = y[1, 0] - y[0, 0]
+dx = x[0, 1] - x[0, 0]
+Ny, Nx = x.shape
 F = s_gd.shape[0]
+grid_shape = (Ny, Nx)
 
 # Loading fields and states
-u_1  = np.zeros(shape=(F,N,N))
-v_1  = np.zeros(shape=(F,N,N))
-a_x = np.zeros(shape=(F,N,N))
-a_y = np.zeros(shape=(F,N,N))
-b  = np.zeros(shape=(F,N,N))
-j_x_1 = np.zeros(shape=(F,N,N))
-j_y_1 = np.zeros(shape=(F,N,N))
+u_1 = np.zeros(shape=(F, *grid_shape))
+v_1 = np.zeros(shape=(F, *grid_shape))
+a_x = np.zeros(shape=(F, *grid_shape))
+a_y = np.zeros(shape=(F, *grid_shape))
+b = np.zeros(shape=(F, *grid_shape))
+j_x_1 = np.zeros(shape=(F, *grid_shape))
+j_y_1 = np.zeros(shape=(F, *grid_shape))
 
-u_2 = np.zeros(shape=(F,N,N))
-v_2 = np.zeros(shape=(F,N,N))
-j_x_2 = np.zeros(shape=(F,N,N))  
-j_y_2 = np.zeros(shape=(F,N,N))
+u_2 = np.zeros(shape=(F, *grid_shape))
+v_2 = np.zeros(shape=(F, *grid_shape))
+j_x_2 = np.zeros(shape=(F, *grid_shape))
+j_y_2 = np.zeros(shape=(F, *grid_shape))
 
 
 # Build mask
-comp_mask = np.ones((N, N))
-sc_mask = np.ones((N, N))
+comp_mask = np.ones(grid_shape)
+sc_mask = np.ones(grid_shape)
 comp_mask[comp_domain==0] = np.nan
 sc_mask[sc_domain==0] = np.nan
     
@@ -135,7 +137,7 @@ if multicomponent:
     psi_theta_2 = np.arctan2(v_2, u_2)    
     psi_theta_12 = psi_theta_1 - psi_theta_2
 
-phi = np.sum(b, axis=(1, 2)) * dx**2
+phi = np.sum(b, axis=(1, 2)) * dx * dy
 
 # Winding number
 

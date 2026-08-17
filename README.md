@@ -88,6 +88,13 @@ Set `fixed_endpoints = True` in a simulation configuration to keep the first
 and last path frames unchanged while relaxing and redistributing the interior
 frames. The default is `False`.
 
+Cartesian input arrays use NumPy spatial-axis order `(Ny, Nx)`: x varies along
+the contiguous last axis and y along the leading axis. Path-dependent fields
+therefore have shape `(F, Ny, Nx)`. `StringBuilder` accepts independent `Nx`,
+`Ny`, `x_lim`, and `y_lim`; the native solver derives both grid dimensions and
+spacings from `x.npy` and `y.npy`. Existing configurations that use the legacy
+`(Nx, Ny)` mesh orientation are transposed when their input files are created.
+
 Use `mepgl run --help` and `mepgl post --help` for the complete command-line
 reference.
 

@@ -89,6 +89,7 @@ def test_matching_solver_build_is_accepted() -> None:
             "version": "1.2.3",
             "precision": "single",
             "cuda_architectures": "89",
+            "features": ["rectangular-grids"],
         },
         double_precision=False,
         expected_version="1.2.3",
@@ -101,6 +102,7 @@ def test_incompatible_solver_build_is_rejected() -> None:
             {
                 "version": "1.2.3",
                 "precision": "single",
+                "features": ["rectangular-grids"],
             },
             double_precision=True,
             expected_version="1.2.3",
@@ -113,9 +115,23 @@ def test_solver_without_fixed_endpoint_support_is_rejected() -> None:
             {
                 "version": "1.2.3",
                 "precision": "single",
+                "features": ["rectangular-grids"],
             },
             double_precision=False,
             fixed_endpoints=True,
+            expected_version="1.2.3",
+        )
+
+
+def test_solver_without_rectangular_grid_support_is_rejected() -> None:
+    with pytest.raises(SolverCompatibilityError, match="rectangular-grids"):
+        validate_solver_build(
+            {
+                "version": "1.2.3",
+                "precision": "single",
+                "features": ["fixed-endpoints"],
+            },
+            double_precision=False,
             expected_version="1.2.3",
         )
 
@@ -137,7 +153,7 @@ def test_launcher_forwards_fixed_endpoint_selection(
         lambda _solver: {
             "version": "1.2.3",
             "precision": "single",
-            "features": ["fixed-endpoints"],
+            "features": ["fixed-endpoints", "rectangular-grids"],
         },
     )
     monkeypatch.setattr(launcher_module, "_installed_version", lambda: "1.2.3")
@@ -152,8 +168,6 @@ def test_launcher_forwards_fixed_endpoint_selection(
         np.array([3]),
         np.array([1]),
         np.array(["L"]),
-        N=17,
-        dx=0.25,
         relaxation_steps=1,
         device_number=0,
         multicomponent=False,
@@ -166,3 +180,4 @@ def test_launcher_forwards_fixed_endpoint_selection(
 
     assert len(calls) == 1
     assert ("--fixed-endpoints" in calls[0][0]) is flag_expected
+    assert not {"--Nx", "--Ny", "--dx", "--dy"}.intersection(calls[0][0])

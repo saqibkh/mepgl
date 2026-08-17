@@ -7,7 +7,7 @@ from mepgl.gl_utils import compute_winding
 
 def test_compute_winding_uses_wrapped_boundary_phase() -> None:
     axis = np.linspace(-1.0, 1.0, 41)
-    x, y = np.meshgrid(axis, axis, indexing="ij")
+    x, y = np.meshgrid(axis, axis, indexing="xy")
     no_vortex = np.ones_like(x, dtype=complex)
     negative_vortex = np.exp(-1j * np.arctan2(y, x))
 
