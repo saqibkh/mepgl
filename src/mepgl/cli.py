@@ -123,9 +123,11 @@ def _working_directory(path: Path):
         os.chdir(previous)
 
 
-def _postprocess(simulation: str, workdir: Path) -> None:
+def _postprocess(simulation: str, workdir: Path, *, plots: bool = False) -> None:
     previous_argv = sys.argv
     sys.argv = ["mepgl post", "--simulation", simulation]
+    if plots:
+        sys.argv.append("--plots")
     try:
         with _working_directory(workdir):
             runpy.run_module("mepgl.postprocess", run_name="__main__")
@@ -139,11 +141,14 @@ def _run_workflow(
     no_init: bool,
     reload_continue: bool,
     no_post: bool,
+    plots: bool,
     requested_solver: Path | None,
 ) -> None:
     config_path = config_file.expanduser().resolve()
     if not config_path.is_file():
         raise SystemExit(f"Configuration file not found: {config_path}")
+    if no_post and plots:
+        raise SystemExit("--plots cannot be combined with --no-post")
     workdir = workdir_path.expanduser().resolve()
     workdir.mkdir(parents=True, exist_ok=True)
     config = _load_config(config_path)
@@ -201,15 +206,15 @@ def _run_workflow(
 
     if not no_post:
         print("[*] Post processing.")
-        _postprocess(str(config.simulation_name), workdir)
+        _postprocess(str(config.simulation_name), workdir, plots=plots)
 
 
-def _post_workflow(simulation: str, workdir_path: Path) -> None:
+def _post_workflow(simulation: str, workdir_path: Path, *, plots: bool = False) -> None:
     workdir = workdir_path.expanduser().resolve()
     config_path = workdir / "simulations" / simulation / "config.py"
     if not config_path.is_file():
         raise SystemExit(f"Simulation configuration not found: {config_path}")
-    _postprocess(simulation, workdir)
+    _postprocess(simulation, workdir, plots=plots)
 
 
 def _version_callback(value: bool) -> None:
@@ -239,13 +244,17 @@ def run_command(
         bool, typer.Option("-rc", "--reload-continue")
     ] = False,
     no_post: Annotated[bool, typer.Option("--no-post")] = False,
+    plots: Annotated[
+        bool,
+        typer.Option("--plots", help="Generate plots during post-processing"),
+    ] = False,
     solver: Annotated[
         Path | None,
         typer.Option(help="Path to a compatible mepgl-solver-f32/mepgl-solver-f64"),
     ] = None,
 ) -> None:
     """Run a simulation configuration."""
-    _run_workflow(config, workdir, no_init, reload_continue, no_post, solver)
+    _run_workflow(config, workdir, no_init, reload_continue, no_post, plots, solver)
 
 
 @app.command("post")
@@ -254,9 +263,13 @@ def post_command(
     workdir: Annotated[
         Path, typer.Option(help="Working directory containing simulations/")
     ] = Path("."),
+    plots: Annotated[
+        bool,
+        typer.Option("--plots", help="Generate plots from the processed results"),
+    ] = False,
 ) -> None:
     """Post-process a completed simulation."""
-    _post_workflow(simulation, workdir)
+    _post_workflow(simulation, workdir, plots=plots)
 
 
 def main(argv: list[str] | None = None) -> None:

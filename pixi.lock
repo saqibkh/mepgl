@@ -3443,11 +3443,14 @@ packages:
 - pypi: ./
   name: mepgl
   requires_dist:
-  - matplotlib
   - numpy
-  - scipy
-  - tqdm
   - typer>=0.16,<1
+  - matplotlib ; extra == 'plot'
+  - scipy ; extra == 'plot'
+  - tqdm ; extra == 'plot'
+  - matplotlib ; extra == 'dev'
   - pytest>=9 ; extra == 'dev'
   - ruff>=0.14 ; extra == 'dev'
+  - scipy ; extra == 'dev'
+  - tqdm ; extra == 'dev'
   requires_python: '>=3.11'

@@ -1,12 +1,14 @@
 """Tests for the installed MEPGL command-line contract."""
 
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 from typer.testing import CliRunner
 
+import mepgl.cli as cli_module
 import mepgl.launcher as launcher_module
 from mepgl.cli import _load_config, _resolve_solver, app
 from mepgl.launcher import (
@@ -34,6 +36,17 @@ def test_run_help_describes_working_directory() -> None:
     help_text = ANSI_STYLE.sub("", result.stdout)
     assert "--workdir" in help_text
     assert "--solver" in help_text
+    assert "--plots" in help_text
+    assert "--no-plots" not in help_text
+
+
+def test_post_help_exposes_plot_opt_in() -> None:
+    result = runner.invoke(app, ["post", "--help"])
+
+    assert result.exit_code == 0
+    help_text = ANSI_STYLE.sub("", result.stdout)
+    assert "--plots" in help_text
+    assert "--no-plots" not in help_text
 
 
 def test_existing_config_defaults_to_relaxed_endpoints() -> None:
@@ -47,6 +60,24 @@ def test_post_requires_a_simulation_name() -> None:
 
     assert result.exit_code != 0
     assert "simulation" in result.stderr.lower()
+
+
+@pytest.mark.parametrize("plots", [False, True])
+def test_postprocess_forwards_only_the_plot_opt_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, plots: bool
+) -> None:
+    forwarded_argv = []
+
+    def fake_run_module(*_args, **_kwargs):
+        forwarded_argv.append(sys.argv.copy())
+
+    monkeypatch.setattr(cli_module.runpy, "run_module", fake_run_module)
+
+    cli_module._postprocess("sample", tmp_path, plots=plots)
+
+    assert forwarded_argv == [
+        ["mepgl post", "--simulation", "sample"] + (["--plots"] if plots else [])
+    ]
 
 
 def test_explicit_solver_path_is_resolved(tmp_path: Path) -> None:

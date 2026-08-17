@@ -42,6 +42,10 @@ The package includes the Python command, both native solver executables, and
 their CUDA runtime dependencies. It does not install an NVIDIA driver or
 compile code during a simulation.
 
+Plotting is optional. For a PyPI installation, install `mepgl[plot]`. With the
+Conda package, add `matplotlib`, `scipy`, and `tqdm` to the environment when
+plots are needed.
+
 MEPGL currently targets Linux x86-64 with an NVIDIA GPU and a driver compatible
 with CUDA 12. The initial support target is single precision on compute
 capability 8.9; double precision, thin-film mode, and the other architectures
@@ -69,19 +73,21 @@ environment according to the configuration's `double_precision` value. Use
 `--solver PATH` only to select a specific compatible executable.
 
 Each run is stored in `simulations/<simulation_name>/`. By default, completed
-frames are post-processed immediately into numerical data and plots, including
-`path_summary.pdf`, `path_parameterization.pdf`, and one field image per path
-frame. To choose another working directory or post-process existing output:
+frames are post-processed into numerical data only. Pass `--plots` to also
+generate `path_summary.pdf`, `path_parameterization.pdf`, and one field image
+per path frame. To choose another working directory or post-process existing
+output:
 
 ```console
 mepgl run examples/single_component_vortex_entry.py --workdir /path/to/project
-mepgl post single_component_vortex_entry --workdir /path/to/project
+mepgl post single_component_vortex_entry --workdir /path/to/project --plots
 ```
 
 Useful run options are:
 
 - `--no-init` (`-ni`) to reuse existing input data;
-- `--reload-continue` (`-rc`) to continue from the previous output; and
+- `--reload-continue` (`-rc`) to continue from the previous output;
+- `--plots` to opt in to plot generation; and
 - `--no-post` to skip automatic post-processing.
 
 Set `fixed_endpoints = True` in a simulation configuration to keep the first

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mepgl"
-version = "3.0.0"
+version = "3.1.0.dev0"
 description = "Minimum-energy paths in Ginzburg-Landau models"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -14,15 +14,13 @@ authors = [
   {name = "Andrea Maiani", email = "research@andreamaiani.com"},
 ]
 dependencies = [
-  "matplotlib",
   "numpy",
-  "scipy",
-  "tqdm",
   "typer>=0.16,<1",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=9", "ruff>=0.14"]
+plot = ["matplotlib", "scipy", "tqdm"]
+dev = ["matplotlib", "pytest>=9", "ruff>=0.14", "scipy", "tqdm"]
 
 [project.scripts]
 mepgl = "mepgl.cli:main"

@@ -49,10 +49,7 @@ requirements:
     - cuda-version 12.*
     - libcusparse >=12,<13
     - zlib
-    - matplotlib
     - numpy
-    - scipy
-    - tqdm
     - typer >=0.16,<1
 
 tests:

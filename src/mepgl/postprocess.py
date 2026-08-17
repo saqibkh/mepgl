@@ -9,17 +9,8 @@ import importlib.util
 import os
 
 import numpy as np
-from matplotlib import pyplot as plt
-from tqdm import tqdm
 
 from .gl_utils import compute_winding
-from .plot_utils import (
-    plot_path_parameterization,
-    plot_path_summary,
-    plot_single_component_frame,
-    plot_two_component_frame,
-    pseudospin_plot,
-)
 
 ############ SETTINGS #############################
 
@@ -33,7 +24,26 @@ pseudospin_plt = True
 # Parse input
 parser = argparse.ArgumentParser(description='Post processing.')
 parser.add_argument('-s', '--simulation', help="simulation to process")
+parser.add_argument('--plots', action='store_true', help="generate plots")
 args = parser.parse_args()
+
+if args.plots:
+    try:
+        from matplotlib import pyplot as plt
+        from tqdm import tqdm
+
+        from .plot_utils import (
+            plot_path_parameterization,
+            plot_path_summary,
+            plot_single_component_frame,
+            plot_two_component_frame,
+            pseudospin_plot,
+        )
+    except ModuleNotFoundError as error:
+        raise SystemExit(
+            "Plotting requires the optional dependencies. Install "
+            "MEPGL with 'mepgl[plot]' or add matplotlib, scipy, and tqdm."
+        ) from error
 
 
 # If no input argumets are given use config file present in the root directory
@@ -163,117 +173,118 @@ np.savez(simulation_dir + f"{simulation_name}.npz", fenergy=fenergy,
                                                     phi_over_phi_0 = phi_over_phi_0)
 
 print(" done.")
-############################ PLOTS  ############################################
-    
-# Make a directory for the plots
-plot_dir = "./simulations/"+simulation_name+"/plots/"
-os.makedirs(plot_dir, exist_ok = True)
+if args.plots:
+    ############################ PLOTS  ############################################
 
-# Remove old output
-#if os.path.exists(plot_dir):
-#    shutil.rmtree(plot_dir)
+    # Make a directory for the plots
+    plot_dir = "./simulations/"+simulation_name+"/plots/"
+    os.makedirs(plot_dir, exist_ok = True)
 
-## Plotting stats
-## iter_axis = np.arange(0, f_opt.shape[1])
-#
-## fig, ax1 = plt.subplots()
-## for n in range(F_final):
-##     ax1.plot(iter_axis, f_opt[n], label=f"{n}")
-## plt.title('Free Energy')
-## plt.savefig(plot_dir+"fenergy_iter.pdf")
-#
-## fig, ax2 = plt.subplots()
-## ax2.set_yscale('log')
-## for n in range(F_final):
-##     ax2.plot(iter_axis, g_norm2[n], ':', label=f"{n}")
-## plt.title(r"$||g||^2$")
-## plt.savefig(plot_dir+"g_norm2.pdf")
+    # Remove old output
+    #if os.path.exists(plot_dir):
+    #    shutil.rmtree(plot_dir)
 
-winding_values = [w_1, w_2] if multicomponent else [w_1]
-fig, _ = plot_path_summary(s_ph, fenergy, winding_values, phi_over_phi_0)
-fig.savefig(plot_dir + "path_summary.pdf")
-plt.close(fig)
+    ## Plotting stats
+    ## iter_axis = np.arange(0, f_opt.shape[1])
+    #
+    ## fig, ax1 = plt.subplots()
+    ## for n in range(F_final):
+    ##     ax1.plot(iter_axis, f_opt[n], label=f"{n}")
+    ## plt.title('Free Energy')
+    ## plt.savefig(plot_dir+"fenergy_iter.pdf")
+    #
+    ## fig, ax2 = plt.subplots()
+    ## ax2.set_yscale('log')
+    ## for n in range(F_final):
+    ##     ax2.plot(iter_axis, g_norm2[n], ':', label=f"{n}")
+    ## plt.title(r"$||g||^2$")
+    ## plt.savefig(plot_dir+"g_norm2.pdf")
 
-fig, _ = plot_path_parameterization(s_gd, s_ph)
-fig.savefig(plot_dir + "path_parameterization.pdf")
-plt.close(fig)
+    winding_values = [w_1, w_2] if multicomponent else [w_1]
+    fig, _ = plot_path_summary(s_ph, fenergy, winding_values, phi_over_phi_0)
+    fig.savefig(plot_dir + "path_summary.pdf")
+    plt.close(fig)
 
-for legacy_name in ("fenergy.pdf", "fenergy-N.pdf", "Phi-N.pdf"):
-    legacy_path = plot_dir + legacy_name
-    if os.path.exists(legacy_path):
-        os.remove(legacy_path)
+    fig, _ = plot_path_parameterization(s_gd, s_ph)
+    fig.savefig(plot_dir + "path_parameterization.pdf")
+    plt.close(fig)
 
-
-# Plotting fields
-# os.makedirs(plot_dir + "psi_1/", exist_ok = True)
-# os.makedirs(plot_dir + "psi_2/", exist_ok = True)
-#os.makedirs(plot_dir + "psi_3D/", exist_ok = True)
-# os.makedirs(plot_dir + "magnetic_field/", exist_ok = True)
-# os.makedirs(plot_dir + "magnetic_field_3D/", exist_ok = True)
-# os.makedirs(plot_dir + "current_field_1/", exist_ok = True)
-# os.makedirs(plot_dir + "current_field_2/", exist_ok = True)
-
-if multicomponent:
-    if mgl_plt: 
-        os.makedirs(plot_dir + "all/", exist_ok = True)
-    if pseudospin_plt: 
-        os.makedirs(plot_dir + "pseudospin/", exist_ok = True)
-else:
-    os.makedirs(plot_dir + "all/", exist_ok = True)
-
-#fig, ax = plot_single(x, y, fenergy, psi_abs*sc_mask, b*comp_mask, j_x_1, j_y_1)
-#fig.savefig(plot_dir + "single.png", dpi=500)
+    for legacy_name in ("fenergy.pdf", "fenergy-N.pdf", "Phi-N.pdf"):
+        legacy_path = plot_dir + legacy_name
+        if os.path.exists(legacy_path):
+            os.remove(legacy_path)
 
 
-# b_max = np.ceil(100*np.nanmax(b))/100.0
-# b_min = np.floor(100*np.nanmin(b))/100.0
-
-for n in tqdm(range(F)):
-
-    str_n = f"{n:03d}"
-
-    # complex_plot(x, y, psi_abs_1[n]*sc_mask, psi_theta_1[n]*sc_mask)
-    # plt.savefig(plot_dir + f"psi_1/{str_n }-psi_1.png", bbox_inches="tight")
-    # plt.close()    
-    
-#    complex_plot_3D(x, y, psi_abs[n]*sc_mask, psi_theta[n]*sc_mask)
-#    plt.savefig(plot_dir + f"psi_3D/{str_n }-psi.png")
-#    plt.close()
-
-    # magnetic_field_plot(x, y, b[n]*comp_mask, b_max, b_min)
-    # plt.savefig(plot_dir + f"magnetic_field/{str_n }-magnetic_field.png", bbox_inches="tight")
-    # plt.close()
-        
-#    magnetic_field_plot_3D(x, y, b[n]*comp_mask, b_max, b_min)
-#    plt.savefig(plot_dir + f"magnetic_field_3D/{str_n }-magnetic_field_3D.png")
-#    plt.close()
-        
-    # current_plot(x, y, j_x_1[n]*sc_mask, j_y_1[n]*sc_mask, 5)
-    # plt.savefig(plot_dir + f"current_field_1/{str_n }-current_field_1.png", bbox_inches="tight")
-    # plt.close()
+    # Plotting fields
+    # os.makedirs(plot_dir + "psi_1/", exist_ok = True)
+    # os.makedirs(plot_dir + "psi_2/", exist_ok = True)
+    #os.makedirs(plot_dir + "psi_3D/", exist_ok = True)
+    # os.makedirs(plot_dir + "magnetic_field/", exist_ok = True)
+    # os.makedirs(plot_dir + "magnetic_field_3D/", exist_ok = True)
+    # os.makedirs(plot_dir + "current_field_1/", exist_ok = True)
+    # os.makedirs(plot_dir + "current_field_2/", exist_ok = True)
 
     if multicomponent:
         if mgl_plt:
-            fig = plot_two_component_frame(
-                n, x, y, fenergy, s_ph, psi_abs_1, psi_abs_2, psi_theta_12, b
-            )
+            os.makedirs(plot_dir + "all/", exist_ok = True)
+        if pseudospin_plt:
+            os.makedirs(plot_dir + "pseudospin/", exist_ok = True)
+    else:
+        os.makedirs(plot_dir + "all/", exist_ok = True)
+
+    #fig, ax = plot_single(x, y, fenergy, psi_abs*sc_mask, b*comp_mask, j_x_1, j_y_1)
+    #fig.savefig(plot_dir + "single.png", dpi=500)
+
+
+    # b_max = np.ceil(100*np.nanmax(b))/100.0
+    # b_min = np.floor(100*np.nanmin(b))/100.0
+
+    for n in tqdm(range(F)):
+
+        str_n = f"{n:03d}"
+
+        # complex_plot(x, y, psi_abs_1[n]*sc_mask, psi_theta_1[n]*sc_mask)
+        # plt.savefig(plot_dir + f"psi_1/{str_n }-psi_1.png", bbox_inches="tight")
+        # plt.close()
+
+    #    complex_plot_3D(x, y, psi_abs[n]*sc_mask, psi_theta[n]*sc_mask)
+    #    plt.savefig(plot_dir + f"psi_3D/{str_n }-psi.png")
+    #    plt.close()
+
+        # magnetic_field_plot(x, y, b[n]*comp_mask, b_max, b_min)
+        # plt.savefig(plot_dir + f"magnetic_field/{str_n }-magnetic_field.png", bbox_inches="tight")
+        # plt.close()
+
+    #    magnetic_field_plot_3D(x, y, b[n]*comp_mask, b_max, b_min)
+    #    plt.savefig(plot_dir + f"magnetic_field_3D/{str_n }-magnetic_field_3D.png")
+    #    plt.close()
+
+        # current_plot(x, y, j_x_1[n]*sc_mask, j_y_1[n]*sc_mask, 5)
+        # plt.savefig(plot_dir + f"current_field_1/{str_n }-current_field_1.png", bbox_inches="tight")
+        # plt.close()
+
+        if multicomponent:
+            if mgl_plt:
+                fig = plot_two_component_frame(
+                    n, x, y, fenergy, s_ph, psi_abs_1, psi_abs_2, psi_theta_12, b
+                )
+                fig.savefig(plot_dir + f"all/{str_n}.png")
+                plt.close(fig)
+
+            if pseudospin_plt:
+                fig, ax = pseudospin_plot(x, y, psi_abs_1[n], psi_abs_2[n], psi_theta_12[n])
+                fig.savefig(plot_dir + f"pseudospin/{str_n}.png")
+                plt.close(fig)
+
+        else:
+            fig = plot_single_component_frame(n, x, y, fenergy, s_ph, psi_abs_1, b)
             fig.savefig(plot_dir + f"all/{str_n}.png")
             plt.close(fig)
 
-        if pseudospin_plt:
-            fig, ax = pseudospin_plot(x, y, psi_abs_1[n], psi_abs_2[n], psi_theta_12[n])
-            fig.savefig(plot_dir + f"pseudospin/{str_n}.png")
-            plt.close(fig)
+            # complex_plot(x, y, psi_abs_2[n]*sc_mask, psi_theta_2[n]*sc_mask)
+            # plt.savefig(plot_dir + f"psi_2/{str_n }-psi_2.png", bbox_inches="tight")
+            # plt.close()
 
-    else:
-        fig = plot_single_component_frame(n, x, y, fenergy, s_ph, psi_abs_1, b)
-        fig.savefig(plot_dir + f"all/{str_n}.png")
-        plt.close(fig)
-
-        # complex_plot(x, y, psi_abs_2[n]*sc_mask, psi_theta_2[n]*sc_mask)
-        # plt.savefig(plot_dir + f"psi_2/{str_n }-psi_2.png", bbox_inches="tight")
-        # plt.close()  
-
-        # current_plot(x, y, j_x_2[n]*sc_mask, j_y_2[n]*sc_mask, 5)
-        # plt.savefig(plot_dir + f"current_field_2/{str_n }-current_field_2.png", bbox_inches="tight")
-        # plt.close()
+            # current_plot(x, y, j_x_2[n]*sc_mask, j_y_2[n]*sc_mask, 5)
+            # plt.savefig(plot_dir + f"current_field_2/{str_n }-current_field_2.png", bbox_inches="tight")
+            # plt.close()

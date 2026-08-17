@@ -15,6 +15,8 @@ All notable changes to MEPGL are documented in this file.
 
 ### Changed
 
+- Make Matplotlib, SciPy, and tqdm optional plotting dependencies and require
+  an explicit `--plots` flag to generate figures during `run` or `post`.
 - Standardize scalar spatial arrays as `(Ny, Nx)` and path fields as
   `(F, Ny, Nx)`, normalize legacy input orientation at the Python boundary,
   and derive native grid geometry directly from `x.npy` and `y.npy` instead of
@@ -24,8 +26,6 @@ All notable changes to MEPGL are documented in this file.
   cuSPARSE error-reporting APIs.
 
 ## [3.0] - 2026-08-14
-
-This development line is intended for MEPGL 3.0.
 
 ### Added
 
